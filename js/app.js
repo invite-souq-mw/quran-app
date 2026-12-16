@@ -102,6 +102,12 @@ const toAr = n => String(n).replace(/[0-9]/g, d => AR[+d]);
 const pad3 = n => String(n).padStart(3, '0');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+function showAudioError(msg) {
+  const box = document.getElementById('audioErr');
+  if (box) { box.textContent = msg; box.hidden = false; }
+  toast(msg, 3200);
+}
+
 function toast(msg, ms) {
   const t = $('#toast');
   t.textContent = msg;
@@ -136,7 +142,15 @@ const player = {
   state: { surah: 0, ayah: 0, reciter: S.reciter, playing: false },
   init() {
     if (this.el) return this.el;
-    const a = new Audio();
+    let a = document.getElementById('qaudio');
+    if (!a) {
+      a = new Audio();
+      a.id = 'qaudio';
+      document.body.appendChild(a);
+    }
+    a.setAttribute('playsinline', '');
+    a.setAttribute('webkit-playsinline', '');
+    a.preload = 'auto';
     a.preload = 'none';
     a.addEventListener('ended', () => {
       if (S.autoNext) this.playNext();
@@ -149,9 +163,6 @@ const player = {
       this.syncUI();
       toast('الصوت محتاج إنترنت أول مرة. بعد كده بيشتغل أوفلاين.');
     });
-    a.style.display = 'none';
-    a.id = 'qaudio';
-    document.body.appendChild(a);
     this.el = a;
     return a;
   },
@@ -167,10 +178,22 @@ const player = {
     this.state.surah = surah;
     this.state.ayah = ayah;
     this.state.reciter = rec;
-    if (a.src !== src) a.src = src;
-    const p = a.play();
-    if (p && p.catch) p.catch(() => {
-      toast('محتاج ضغطة تانية لتشغيل الصوت');
+    this.state.error = null;
+    if (a.src !== src) {
+      a.src = src;
+      try { a.load(); } catch (e) {}
+    }
+    let p;
+    try { p = a.play(); } catch (e) { p = Promise.reject(e); }
+    if (p && p.catch) p.catch((err) => {
+      this.state.playing = false;
+      this.state.error = (err && err.name) || 'error';
+      this.syncUI();
+      if (this.state.error === 'NotAllowedError') {
+        showAudioError('سفاري محتاج ضغطة تانية: اضغط «استماع» مرة كمان');
+      } else {
+        showAudioError('الصوت مش شغال. اتأكد من الإنترنت، وإن زرار الصامت مش شغال، وارفع الصوت.');
+      }
     });
     this.syncUI();
   },
@@ -520,6 +543,7 @@ async function openVerse(surah, ayah, src) {
           </button>
         </div>`).join('')}
     </div>
+    <div class="note" id="audioErr" hidden style="display:none;color:var(--danger);border-color:var(--danger)"></div>
     <div class="row" style="gap:8px;margin-bottom:14px">
       <button class="btn primary grow" id="playBtn" data-s="${surah}">${player.state.playing && player.state.surah === surah && player.state.ayah === ayah ? 'إيقاف مؤقت' : 'استماع'}</button>
       <button class="btn grow" id="copyBtn">نسخ الآية</button>
@@ -1024,6 +1048,23 @@ async function downloadAll() {
   toast('خلص التحميل، التطبيق شغال أوفلاين');
 }
 
+/* ---------------- iOS audio unlock ---------------- */
+const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+let audioUnlocked = false;
+function unlockAudioOnce() {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  try {
+    const a = player.init();
+    const prev = a.src;
+    a.src = SILENT_WAV;
+    const p = a.play();
+    if (p && p.then) p.then(() => { try { a.pause(); if (prev) a.src = prev; } catch (e) {} }).catch(() => {});
+  } catch (e) {}
+  document.removeEventListener('touchstart', unlockAudioOnce);
+  document.removeEventListener('click', unlockAudioOnce);
+}
+
 /* ---------------- boot ---------------- */
 function boot() {
   applyTheme();
@@ -1035,6 +1076,8 @@ function boot() {
     toast(S.theme === 'dark' ? 'المظهر الداكن' : 'المظهر الفاتح');
   };
   $('#settingsBtn').onclick = () => { location.hash = '#/settings'; };
+  document.addEventListener('touchstart', unlockAudioOnce, { once: true, passive: true });
+  document.addEventListener('click', unlockAudioOnce, { once: true });
   route();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
