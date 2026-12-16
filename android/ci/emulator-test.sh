@@ -129,10 +129,9 @@ adb shell dumpsys package $PKG | grep -i versionCode | head -2 || true
 
 echo "=== 3) إشعار الأذان بصوت المؤذن المختار ==="
 adb logcat -c
-adb shell am start -n $ACT --es setVoice adhan3
-sleep 6
 adb shell am force-stop $PKG
-adb shell am start -n $ACT --ez testAdhan true
+sleep 2
+adb shell am start -n $ACT --ez testAdhan true --es setVoice adhan3
 sleep 8
 echo "--- channels (sound per voice) ---"
 adb shell dumpsys notification --noredact 2>/dev/null | grep -i "NotificationChannel" -A8 | head -60 || true
