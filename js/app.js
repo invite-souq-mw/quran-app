@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 
 const RECITERS = [
   { id: 'alafasy',  name: 'مشاري العفاسي',        ed: 'ar.alafasy',           br: 128, qc: 'Alafasy/mp3',            base: 'https://everyayah.com/data/Alafasy_128kbps/' },
