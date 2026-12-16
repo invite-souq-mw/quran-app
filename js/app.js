@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.3.2';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -1563,7 +1563,7 @@ async function runDailyReminders(force) {
 }
 
 function viewSettings() {
-  const VER_TEXT = ANDROID_APP ? APP_VERSION + ' · أندرويد ' + ANDROID_APP.versionName() : APP_VERSION;
+  const VER_TEXT = ANDROID_APP ? ANDROID_APP.versionName() : APP_VERSION;
   view().innerHTML = `
     <div class="section-title"><h2>الإعدادات</h2><span>الكل محفوظ على جهازك</span></div>
     <div class="settings-group">
