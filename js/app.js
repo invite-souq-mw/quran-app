@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.1';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -1161,10 +1161,17 @@ function viewQibla() {
           <span class="c-n">N</span><span class="c-e">E</span><span class="c-s">S</span><span class="c-w">W</span>
           <div class="qibla-arrow" id="qarrow"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 2l4 18-4-4-4 4 4-18Z" fill="#d8b46a"/></svg></div>
         </div>
-        <div class="compass-center">🕋</div>
+        <div class="compass-center">
+          <svg viewBox="0 0 48 48" width="46" height="46" aria-label="الكعبة">
+            <rect x="10" y="14" width="28" height="24" rx="2" fill="#1b3147" stroke="#d8b46a" stroke-width="1.6"/>
+            <rect x="10" y="14" width="28" height="7" fill="#d8b46a" opacity=".85"/>
+            <rect x="10" y="24" width="28" height="2.4" fill="#d8b46a" opacity=".6"/>
+            <rect x="21.5" y="33" width="5" height="5" fill="#d8b46a" opacity=".7"/>
+          </svg>
+        </div>
       </div>
       <p class="small" id="qStatus" style="text-align:center;margin:14px 0 0">اتجاه القبلة من ${esc(S.coords.label)}: ${toAr(Math.round(bearing))}° من الشمال</p>
-      <p class="small muted" style="text-align:center;margin:6px 0 0">لو البوصلة مش بتبوّص، وجّه الموبايل بحيث السهم الذهبي يبقى لفوق.</p>
+      <p class="small muted" id="qHint" style="text-align:center;margin:6px 0 0">لو البوصلة مش بتبوّص، وجّه الموبايل بحيث السهم الذهبي يبقى لفوق.</p>
       <div class="row" style="gap:8px;margin-top:14px">
         <button class="btn grow" id="btnQEnable">تشغيل البوصلة</button>
         <a class="btn grow" href="#/prayer" style="text-align:center">مواقيت الصلاة</a>
@@ -1192,7 +1199,8 @@ function viewQibla() {
       window.addEventListener('deviceorientationabsolute', onOrient, true);
       window.addEventListener('deviceorientation', onOrient, true);
       listening = true;
-      toast('البوصلة شغالة — حرّك الموبايل');
+      const hint = $('#qHint');
+      if (hint) hint.textContent = 'البوصلة شغالة — حرّك الموبايل لحد ما السهم يبقى على القبلة.';
     } catch (e) {
       toast('مش قادر أشغّل البوصلة على الجهاز ده');
     }
