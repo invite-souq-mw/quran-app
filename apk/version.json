@@ -1,7 +1,7 @@
 {
   "versionCode": 7,
   "versionName": "2.3.2",
-  "apkUrl": "https://github.com/invite-souq-mw/quran-app/releases/download/v2.3.2/quran-adhkar.apk",
+  "apkUrl": "https://github.com/invite-souq-mw/quran-app/releases/download/v2.3.2/quran-adhkar-2.3.2.apk",
   "sha256": "ca903f8b2f4871cd480fd0e214e615314fb4f1ed7084fbbae68cc0fa8d969eac",
   "notes": "إشعار الأذان بقى بصوت المؤذن اللي انت اختارته، ورقم النسخة بقى واحد في الويب والأندرويد."
 }
