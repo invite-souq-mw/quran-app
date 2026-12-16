@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.9.0';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -100,6 +100,7 @@ const S = {
   mode: store.get('mode', 'pages'),
   marks: store.get('marks', []),
   dlAudio: store.get('dlAudio', {}),
+  notes: store.get('notes', {}),
   wird: store.get('wird', { on: false, perDay: 4, days: {}, start: null }),
   last: store.get('last', null),
   tasbih: store.get('tasbih', { count: 0, total: 0, phrase: PHRASES[0], target: 33 }),
@@ -383,6 +384,7 @@ function route() {
   if (page === 'marks') return viewMarks();
   if (page === 'wird') return viewWird();
   if (page === 'qibla') return viewQibla();
+  if (page === 'notes') return viewNotes();
   viewMushaf();
 }
 window.addEventListener('hashchange', route);
@@ -888,7 +890,15 @@ async function openVerse(surah, ayah, src) {
       <button class="btn primary grow" id="playBtn" data-s="${surah}">${player.state.playing && player.state.surah === surah && player.state.ayah === ayah ? 'إيقاف مؤقت' : 'استماع'}</button>
       <button class="btn grow" id="copyBtn">نسخ الآية</button>
     </div>
-    <button class="btn block" id="shareImgBtn" style="margin-bottom:14px">مشاركة الآية كصورة</button>
+    <button class="btn block" id="shareImgBtn" style="margin-bottom:10px">مشاركة الآية كصورة</button>
+    <div class="note-editor" style="margin-bottom:14px">
+      <label class="small muted" for="noteBox">ملاحظتي / تدبّري</label>
+      <textarea id="noteBox" rows="3" placeholder="اكتب تدبّرك في الآية…" style="width:100%;margin-top:6px;border-radius:12px;padding:10px;background:var(--surface-2);color:var(--text);border:1px solid var(--border);font-family:var(--font-ui)">${esc((S.notes || {})[noteKey(surah, ayah)] || '')}</textarea>
+      <div class="row" style="gap:8px;margin-top:8px">
+        <button class="btn grow" id="saveNote">حفظ الملاحظة</button>
+        <a class="btn grow" href="#/notes" style="text-align:center">كل ملاحظاتي</a>
+      </div>
+    </div>
     <div class="tafsir" id="tafsirBox">
       <div class="tafsir-head"><span>التفسير الميسر</span><span class="chip" id="tafsirToggle">عرض</span></div>
       <div class="tafsir-body" id="tafsirBody"><div class="loading" style="padding:14px 0"><div class="spinner"></div>جاري التحميل…</div></div>
@@ -897,6 +907,13 @@ async function openVerse(surah, ayah, src) {
   `);
   $('#closeSheet').onclick = () => closeSheet();
   $('#playBtn').onclick = () => player.toggle(surah, ayah, S.reciter);
+  $('#saveNote').onclick = () => {
+    const v = ($('#noteBox').value || '').trim();
+    S.notes = S.notes || {};
+    if (v) S.notes[noteKey(surah, ayah)] = v; else delete S.notes[noteKey(surah, ayah)];
+    store.set('notes', S.notes);
+    toast(v ? 'تم حفظ الملاحظة' : 'تم مسح الملاحظة');
+  };
   $('#shareImgBtn').onclick = () => shareVerseImage(surah, ayah, text);
   $('#copyBtn').onclick = async () => {
     const txt = `${text} (${surahName(surah)}: ${ayah})`;
@@ -1392,6 +1409,66 @@ function viewWird() {
   };
 }
 
+/* ---------------- الملاحظات والتدبر ---------------- */
+function noteKey(s, a) { return s + ':' + a; }
+function viewNotes() {
+  const keys = Object.keys(S.notes || {}).sort((x, y) => {
+    const [s1, a1] = x.split(':').map(Number), [s2, a2] = y.split(':').map(Number);
+    return s1 - s2 || a1 - a2;
+  });
+  view().innerHTML = `
+    <div class="section-title"><h2>ملاحظاتي وتدبّري</h2><span>${toAr(keys.length)} ملاحظة</span></div>
+    ${keys.length ? keys.map(k => {
+      const [s1, a1] = k.split(':').map(Number);
+      return `<div class="mark-row" style="align-items:flex-start">
+        <a class="grow" href="#/surah/${s1}/${a1}">
+          <b>${esc(surahName(s1))} • آية ${toAr(a1)}</b>
+          <small style="white-space:pre-wrap;color:var(--text);opacity:.85;font-size:13px;margin-top:6px">${esc(S.notes[k])}</small>
+        </a>
+        <button class="icon-btn del" data-k="${k}" aria-label="مسح">✕</button>
+      </div>`;
+    }).join('') : '<div class="empty">مفيش ملاحظات لسه. افتح أي آية واكتب تدبّرك في خانة «ملاحظتي».</div>'}
+    <a class="btn block" href="#/mushaf" style="margin-top:12px">رجوع لفهرس السور</a>`;
+  document.querySelectorAll('.mark-row .del').forEach(b => {
+    b.onclick = () => { delete S.notes[b.dataset.k]; store.set('notes', S.notes); viewNotes(); };
+  });
+}
+
+/* ---------------- نسخة احتياطية ---------------- */
+function exportBackup() {
+  const data = {};
+  Object.keys(localStorage).forEach(k => {
+    if (k.indexOf('qp.') === 0) { try { data[k] = JSON.parse(localStorage.getItem(k)); } catch (e) {} }
+  });
+  const payload = { app: 'quran-adhkar', exportedAt: new Date().toISOString(), data };
+  const blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'quran-backup-' + todayKey() + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast('تم تصدير النسخة الاحتياطية');
+}
+async function importBackup(file) {
+  try {
+    const txt = await file.text();
+    const p = JSON.parse(txt);
+    const data = p && p.data ? p.data : null;
+    if (!data) { toast('الملف مش نسخة احتياطية صالحة'); return; }
+    const n = Object.keys(data).length;
+    if (!confirm('هيتم استرجاع ' + n + ' مجموعة بيانات من النسخة وتستبدل اللي على الجهاز. نكمل؟')) return;
+    Object.keys(data).forEach(k => {
+      if (k.indexOf('qp.') !== 0) return;
+      try { localStorage.setItem(k, JSON.stringify(data[k])); } catch (e) {}
+    });
+    toast('تم الاسترجاع — جاري إعادة التحميل');
+    setTimeout(() => location.reload(), 900);
+  } catch (e) {
+    toast('تعذر قراءة الملف');
+  }
+}
+
 function viewMarks() {
   const marks = S.marks.slice().sort((a, b) => a - b);
   view().innerHTML = `
@@ -1466,6 +1543,16 @@ function viewSettings() {
       </div>
     </div>
     <div class="settings-group">
+      <h3>النسخة الاحتياطية</h3>
+      <div class="card pad">
+        <p class="small muted" style="margin:0 0 10px">ملف واحد فيه علاماتك وآخر موضع والورد والملاحظات والإعدادات. بيشتغل أوفلاين ومن غير حساب.</p>
+        <button class="btn block" id="btnExport">تصدير نسخة احتياطية</button>
+        <label class="btn block" for="importFile" style="margin-top:8px;text-align:center">استرجاع من ملف</label>
+        <input id="importFile" type="file" accept="application/json,.json" hidden>
+        <a class="btn block" href="#/notes" style="margin-top:8px;text-align:center">ملاحظاتي (${toAr(Object.keys(S.notes || {}).length)})</a>
+      </div>
+    </div>
+    <div class="settings-group">
       <h3>الصوت المنزّل</h3>
       <div class="card pad">
         <div class="row between"><span class="small">سور منزّلة</span><b class="small" id="dlCount">—</b></div>
@@ -1503,6 +1590,13 @@ function viewSettings() {
   $('#selReciter').onchange = e => { S.reciter = e.target.value; store.set('reciter', S.reciter); toast('تم اختيار القارئ'); };
   $('#swAuto').onclick = e => { S.autoNext = !S.autoNext; store.set('autoNext', S.autoNext); e.currentTarget.classList.toggle('on', S.autoNext); };
   $('#btnOffline').onclick = downloadAll;
+  // النسخة الاحتياطية
+  if ($('#btnExport')) $('#btnExport').onclick = exportBackup;
+  if ($('#importFile')) $('#importFile').onchange = (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f) importBackup(f);
+    e.target.value = '';
+  };
   // الصوت المنزّل
   (async () => {
     const c = $('#dlCount'), sz = $('#dlSize');
