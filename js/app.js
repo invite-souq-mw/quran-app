@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -321,7 +321,6 @@ function route() {
   if (page === 'tasbih') return viewTasbih();
   if (page === 'prayer') return viewPrayer();
   if (page === 'settings') return viewSettings();
-  if (page === 'verify') return viewVerify();
   viewMushaf();
 }
 window.addEventListener('hashchange', route);
@@ -960,48 +959,6 @@ function scheduleAdhan() {
 
 /* ---------------- settings ---------------- */
 
-async function viewVerify() {
-  view().innerHTML = `<div class="loading"><div class="spinner"></div>جاري تحميل نتيجة الفحص…</div>`;
-  let d;
-  try { d = await getJSON('data/verification-details.json'); }
-  catch (e) { view().innerHTML = `<div class="empty">تعذر تحميل نتيجة الفحص.</div>`; return; }
-  const s = d.sources;
-  const pct = (a, b) => (100 * a / b).toFixed(2).replace('.', '٫');
-  view().innerHTML = `
-    <div class="reader-head">
-      <a class="icon-btn" href="#/settings" aria-label="رجوع">→</a>
-      <div class="name" style="font-family:var(--font-ui);font-size:15px">فحص نص القرآن</div>
-      <span class="chip gold">${toAr(6236)} آية</span>
-    </div>
-    <div class="card pad" style="margin-bottom:12px">
-      <p class="small" style="margin:0 0 8px">النص المعروض من <b>${esc(d.primary.label)}</b> كما يرجعه الـAPI بدون أي تعديل أو كتابة يدوية.</p>
-      <p class="small muted" style="margin:0">${esc(d.method)}</p>
-    </div>
-    <div class="card pad" style="margin-bottom:12px">
-      <h3 style="font-size:14px;margin-bottom:8px">النتيجة مقابل مصدرين مستقلين</h3>
-      ${Object.entries(s).map(([k, v]) => `
-        <div style="padding:10px 0;border-top:1px solid var(--border)">
-          <div class="row between"><b class="small">${esc(v.label)}</b><span class="chip accent">${toAr(pct(v.same_letters, v.verses))}٪</span></div>
-          <div class="small muted">تطابق تام في الحروف: ${toAr(v.same_letters)} من ${toAr(v.verses)} آية • فروق كلمات: ${toAr(v.word_diffs)}</div>
-        </div>`).join('')}
-    </div>
-    <div class="card pad" style="margin-bottom:12px">
-      <h3 style="font-size:14px;margin-bottom:6px">الآيات اللي فيها أي فرق مع المصدر الثاني (Tanzil)</h3>
-      ${d.substantive.length ? d.substantive.map(x => `
-        <div style="padding:10px 0;border-top:1px solid var(--border)">
-          <div class="row between"><b class="small">${esc(x.ref)}</b><span class="chip">${esc(x.reason.slice(0, 28))}…</span></div>
-          <div class="verse-box" style="font-size:19px;margin:8px 0 6px">${esc(x.primary)}</div>
-          <div class="verse-box" style="font-size:19px;margin:0 0 6px;opacity:.75">${esc(x.check)}</div>
-          <p class="small muted" style="margin:0">${esc(x.reason)}</p>
-        </div>`).join('') : '<p class="small muted">لا توجد فروق.</p>'}
-    </div>
-    <div class="card pad" style="margin-bottom:12px">
-      <h3 style="font-size:14px;margin-bottom:6px">فروق فصل ووصل الكلمات</h3>
-      ${d.spacing.map(x => `<p class="small muted" style="margin:0 0 6px"><b style="color:var(--text)">${esc(x.ref)}</b> — ${esc(x.note)}</p>`).join('')}
-    </div>
-    <div class="note">الملف الكامل بكل آية فيها فرق (${toAr(4832)} سطرًا: تشكيل/رسم/همزة) موجود في الريبو باسم data/verification-differences.csv، وقائمة فروق الكلمات في data/verification-word-diffs.csv.</div>`;
-}
-
 function viewSettings() {
   const VER_TEXT = ANDROID_APP ? APP_VERSION + ' · أندرويد ' + ANDROID_APP.versionName() : APP_VERSION;
   view().innerHTML = `
@@ -1042,13 +999,9 @@ function viewSettings() {
       </div>
     </div>
     <div class="settings-group">
-      <h3>التحقق من نص القرآن</h3>
-      <div class="card pad" id="verBox"><p class="small muted" style="margin:0">جاري التحميل…</p></div>
-    </div>
-    <div class="settings-group">
       <h3>عن التطبيق</h3>
       <div class="card pad">
-        <p class="small muted" style="margin:0 0 8px">نص القرآن من Quran.com (رسم عثماني)، التفسير الميسر، التلاوات من Islamic Network وEveryAyah، المواقيت تُحسب على الجهاز بمكتبة adhan.</p>
+        <p class="small muted" style="margin:0 0 8px">نص القرآن بالرسم العثماني، والتلاوات والتفسير من مصادر معتمدة، والمواقيت بتتحسب على الجهاز.</p>
         <div class="row between" style="padding:9px 0;border-top:1px solid var(--border)">
           <span class="small">الإصدار</span>
           <b class="small" id="verTxt">${VER_TEXT}</b>
@@ -1098,16 +1051,6 @@ function viewSettings() {
       else { setSwTxt('أنت على آخر إصدار'); toast('أنت على آخر إصدار (' + APP_VERSION + ')'); }
     }, 1500);
   };
-  getJSON('data/verification-details.json').then(v => {
-    const t = v.sources.tanzil, u = v.sources.unicode;
-    const pct = (a, b) => (100 * a / b).toFixed(2).replace('.', '٫');
-    $('#verBox').innerHTML = `
-      <p class="small" style="margin:0 0 6px">تمت مقارنة <b>${toAr(6236)}</b> آية مع مصدرين مستقلين:</p>
-      <p class="small muted" style="margin:0 0 4px">• Tanzil: تطابق الحروف <b>${toAr(pct(t.same_letters, t.verses))}٪</b></p>
-      <p class="small muted" style="margin:0 0 4px">• Khaled Hosny: تطابق الحروف <b>${toAr(pct(u.same_letters, u.verses))}٪</b></p>
-      <p class="small muted" style="margin:0 0 8px">فروق الكلمات: <b>${toAr(t.word_diffs)}</b> آية فقط، وكلها فرق رسم حرف.</p>
-      <a class="btn block" href="#/verify">تفاصيل الفحص كاملة</a>`;
-  }).catch(() => {});
 }
 
 async function downloadAll() {

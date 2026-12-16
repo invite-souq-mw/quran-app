@@ -4,7 +4,7 @@
    - VER هنا هو نسخة الكاش؛ بيتغير مع كل نشر عشان المتصفح يكتشف إن فيه تحديث.
    - skipWaiting في الـinstall و clients.claim في الـactivate: النسخة الجديدة تاخد السيطرة فورًا.
    - الصفحة نفسها بتعمل reload مرة واحدة بس لما الـcontroller يتغير (شوف js/app.js). */
-const VER = 'qp-v10';
+const VER = 'qp-v11';
 const CORE = [
   './',
   './index.html',

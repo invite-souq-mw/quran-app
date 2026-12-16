@@ -91,40 +91,38 @@ jobs:
           script: |
             adb install -r out/quran-adhkar.apk || true
             adb shell pm list packages | grep -i invite || true
-            PKG=io.github.invite_suq_mw.twa
-            ACT=$PKG/com.quran.adhkar.MainActivity
-            adb shell am start -n $ACT; sleep 20
+            adb shell am start -n io.github.invite_suq_mw.twa/com.quran.adhkar.MainActivity; sleep 18
             adb exec-out screencap -p > shot-1-home.png
-            adb shell am force-stop $PKG
-            adb shell am start -n $ACT --es route /mushaf; sleep 14
+            adb shell am force-stop io.github.invite_suq_mw.twa
+            adb shell am start -n io.github.invite_suq_mw.twa/com.quran.adhkar.MainActivity --es route /mushaf; sleep 14
             adb exec-out screencap -p > shot-2-mushaf.png
-            adb shell am force-stop $PKG
-            adb shell am start -n $ACT --es route /adhkar; sleep 12
+            adb shell am force-stop io.github.invite_suq_mw.twa
+            adb shell am start -n io.github.invite_suq_mw.twa/com.quran.adhkar.MainActivity --es route /adhkar; sleep 12
             adb exec-out screencap -p > shot-3-adhkar.png
-            adb shell am force-stop $PKG
-            adb shell am start -n $ACT --es route /prayer; sleep 14
+            adb shell am force-stop io.github.invite_suq_mw.twa
+            adb shell am start -n io.github.invite_suq_mw.twa/com.quran.adhkar.MainActivity --es route /prayer; sleep 14
             adb exec-out screencap -p > shot-4-prayer.png
-            adb shell am force-stop $PKG
-            adb shell am start -n $ACT --es route /settings; sleep 12
+            adb shell am force-stop io.github.invite_suq_mw.twa
+            adb shell am start -n io.github.invite_suq_mw.twa/com.quran.adhkar.MainActivity --es route /settings; sleep 12
             adb exec-out screencap -p > shot-5-settings.png
-            adb shell am force-stop $PKG
+            adb shell am force-stop io.github.invite_suq_mw.twa
             adb logcat -c
-            adb shell am start -n $ACT --ez autoUpdate true --es versionUrl http://10.0.2.2:8000/bad.json; sleep 30
+            adb shell am start -n io.github.invite_suq_mw.twa/com.quran.adhkar.MainActivity --ez autoUpdate true --es versionUrl http://10.0.2.2:8000/bad.json; sleep 28
             adb exec-out screencap -p > shot-6-bad-signature.png
             echo "=== bad signature log ==="
             adb logcat -d | grep -i UpdateManager | tail -20 || true
-            adb shell am force-stop $PKG
+            adb shell am force-stop io.github.invite_suq_mw.twa
             adb logcat -c
-            adb shell am start -n $ACT --ez checkUpdate true --es versionUrl http://10.0.2.2:8000/version.json; sleep 22
+            adb shell am start -n io.github.invite_suq_mw.twa/com.quran.adhkar.MainActivity --ez checkUpdate true --es versionUrl http://10.0.2.2:8000/version.json; sleep 20
             adb exec-out screencap -p > shot-7-update-dialog.png
-            adb shell am force-stop $PKG
+            adb shell am force-stop io.github.invite_suq_mw.twa
             adb logcat -c
-            adb shell am start -n $ACT --ez autoUpdate true --es versionUrl http://10.0.2.2:8000/version.json; sleep 35
+            adb shell am start -n io.github.invite_suq_mw.twa/com.quran.adhkar.MainActivity --ez autoUpdate true --es versionUrl http://10.0.2.2:8000/version.json; sleep 32
             adb exec-out screencap -p > shot-8-installer.png
             echo "=== good signature log ==="
             adb logcat -d | grep -i UpdateManager | tail -20 || true
             adb shell dumpsys activity activities | grep -i -m3 packageinstaller || true
-            adb shell dumpsys package $PKG | grep -i "versionCode\|versionName" | head -3 || true
+            adb shell dumpsys package io.github.invite_suq_mw.twa | grep -i "versionCode\|versionName" | head -3 || true
 
       - uses: actions/upload-artifact@v4
         if: always()
