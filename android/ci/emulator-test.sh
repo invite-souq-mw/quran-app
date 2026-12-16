@@ -69,7 +69,7 @@ shot shot-13-card.png
 echo "=== 2ج) أرقام الآيات في المصحف: حجم ٢٨ وأكبر حجم ==="
 open_route surah/1 8
 shot shot-14-mushaf-28.png
-for i in 1 2 3 4 5 6 7 8 9 10; do T=$(tap_text "+"); [ -n "$T" ] && adb shell input tap $T; sleep 1; done
+for i in 1 2 3 4 5 6 7 8 9 10; do T=$(tap_text "تكبير الخط"); [ -n "$T" ] && adb shell input tap $T; sleep 1; done
 sleep 3
 shot shot-15-mushaf-max.png
 

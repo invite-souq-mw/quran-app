@@ -528,7 +528,7 @@ async function viewSurah(n, jumpAyah) {
     </div>
     ${n !== 1 && n !== 9 ? `<div class="basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>` : ''}
     <div class="mushaf ${S.kfgqpc ? 'kfgqpc' : ''}" id="mushaf">${d.ayahs.map(a =>
-      `<span class="v" data-s="${n}" data-n="${a.n}">${a.t} <span class="ayah-num">${toAr(a.n)}</span></span> `
+      `<span class="v" data-s="${n}" data-n="${a.n}">${a.t}&nbsp;<span class="ayah-num">${toAr(a.n)}</span></span> `
     ).join('')}</div>
     <div class="row" style="gap:8px;margin-top:18px;align-items:center">
       <select id="selReciterSurah" style="max-width:100%;flex:1">
@@ -648,7 +648,7 @@ async function viewPage(p) {
       }
       const v = d.ayahs.find(x => x.n === a);
       if (!v) continue;
-      body += `<span class="v" data-s="${seg.s}" data-n="${a}">${v.t} <span class="ayah-num">${toAr(a)}</span></span> `;
+      body += `<span class="v" data-s="${seg.s}" data-n="${a}">${v.t}&nbsp;<span class="ayah-num">${toAr(a)}</span></span> `;
     }
   }
   const names = page.s.map(seg => surahName(seg.s)).join(' • ');
@@ -957,7 +957,7 @@ async function openVerse(surah, ayah, src) {
       <h3 style="margin:0">${esc(surahLabel(surah))} • الآية ${toAr(ayah)}</h3>
       <button class="btn ghost" id="closeSheet">إغلاق</button>
     </div>
-    <div class="verse-box">${esc(text)} <span class="ayah-num">${toAr(ayah)}</span></div>
+    <div class="verse-box">${esc(text)}&nbsp;<span class="ayah-num">${toAr(ayah)}</span></div>
     ${S.showEn ? `<div class="en-box" id="enBox" dir="ltr"><span class="loading" style="padding:0"><span class="spinner"></span></span></div>` : ''}
     <h3>اختر الشيخ واستمع</h3>
     <div class="reciter-list">
