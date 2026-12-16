@@ -5,12 +5,12 @@
 'use strict';
 
 const RECITERS = [
-  { id: 'alafasy',  name: 'مشاري العفاسي',        base: 'https://everyayah.com/data/Alafasy_128kbps/', alt: 'ar.alafasy' },
-  { id: 'sudais',   name: 'عبد الرحمن السديس',    base: 'https://everyayah.com/data/Abdurrahmaan_As-Sudais_192kbps/', alt: null },
-  { id: 'minshawi', name: 'محمد صديق المنشاوي',   base: 'https://everyayah.com/data/Minshawy_Murattal_128kbps/', alt: 'ar.minshawi' },
-  { id: 'husary',   name: 'محمود خليل الحصري',    base: 'https://everyayah.com/data/Husary_128kbps/', alt: 'ar.husary' },
-  { id: 'muaiqly',  name: 'ماهر المعيقلي',        base: 'https://everyayah.com/data/MaherAlMuaiqly128kbps/', alt: 'ar.mahermuaiqly' },
-  { id: 'basit',    name: 'عبد الباسط عبد الصمد', base: 'https://everyayah.com/data/Abdul_Basit_Murattal_192kbps/', alt: null }
+  { id: 'alafasy',  name: 'مشاري العفاسي',        ed: 'ar.alafasy',           br: 128, qc: 'Alafasy/mp3',            base: 'https://everyayah.com/data/Alafasy_128kbps/' },
+  { id: 'sudais',   name: 'عبد الرحمن السديس',    ed: 'ar.abdurrahmaansudais', br: 192, qc: 'Sudais/mp3',             base: 'https://everyayah.com/data/Abdurrahmaan_As-Sudais_192kbps/' },
+  { id: 'minshawi', name: 'محمد صديق المنشاوي',   ed: 'ar.minshawi',          br: 128, qc: null,                      base: 'https://everyayah.com/data/Minshawy_Murattal_128kbps/' },
+  { id: 'husary',   name: 'محمود خليل الحصري',    ed: 'ar.husary',            br: 128, qc: null,                      base: 'https://everyayah.com/data/Husary_128kbps/' },
+  { id: 'muaiqly',  name: 'ماهر المعيقلي',        ed: 'ar.mahermuaiqly',      br: 128, qc: null,                      base: 'https://everyayah.com/data/MaherAlMuaiqly128kbps/' },
+  { id: 'basit',    name: 'عبد الباسط عبد الصمد', ed: 'ar.abdulbasitmurattal', br: 192, qc: 'AbdulBaset/Murattal/mp3', base: 'https://everyayah.com/data/Abdul_Basit_Murattal_192kbps/' }
 ];
 
 const METHODS = [
@@ -140,7 +140,7 @@ const tafsirFile = n => `data/tafsir/${pad3(n)}.json`;
 /* ---------------- audio ---------------- */
 const player = {
   el: null,
-  state: { surah: 0, ayah: 0, reciter: S.reciter, playing: false },
+  state: { surah: 0, ayah: 0, reciter: S.reciter, playing: false, srcList: null, srcIdx: 0 },
   init() {
     if (this.el) return this.el;
     let a = document.getElementById('qaudio');
@@ -152,7 +152,6 @@ const player = {
     a.setAttribute('playsinline', '');
     a.setAttribute('webkit-playsinline', '');
     a.preload = 'auto';
-    a.preload = 'none';
     a.addEventListener('ended', () => {
       if (S.autoNext) this.playNext();
       else this.stop();
@@ -160,18 +159,7 @@ const player = {
     a.addEventListener('play', () => { this.state.playing = true; this.syncUI(); });
     a.addEventListener('pause', () => { this.state.playing = false; this.syncUI(); });
     a.addEventListener('error', () => {
-      const st = this.state;
-      if (!st.triedAlt) {
-        const alt = this.altUrl(st.surah, st.ayah, st.reciter);
-        if (alt) {
-          st.triedAlt = true;
-          a.src = alt;
-          try { a.load(); } catch (e) {}
-          const p2 = a.play();
-          if (p2 && p2.catch) p2.catch(() => {});
-          return;
-        }
-      }
+      if (this.tryNextSource()) return;
       this.state.playing = false;
       this.syncUI();
       showAudioError('مش قادر أجيب الصوت. اتأكد من الإنترنت أو جرّب شيخ تاني.');
@@ -179,26 +167,40 @@ const player = {
     this.el = a;
     return a;
   },
-  url(surah, ayah, reciterId) {
+  /* three servers, tried in order: islamic.network -> verses.quran.com -> everyayah */
+  sources(surah, ayah, reciterId) {
     const r = RECITERS.find(x => x.id === reciterId) || RECITERS[0];
-    return r.base + pad3(surah) + pad3(ayah) + '.mp3';
-  },
-  altUrl(surah, ayah, reciterId) {
-    const r = RECITERS.find(x => x.id === reciterId) || RECITERS[0];
-    if (!r.alt) return null;
     const g = AYAH_OFFSETS[surah - 1] + ayah;
-    return 'https://cdn.islamic.network/quran/audio/128/' + r.alt + '/' + g + '.mp3';
+    const list = [];
+    list.push('https://cdn.islamic.network/quran/audio/' + r.br + '/' + r.ed + '/' + g + '.mp3');
+    if (r.qc) list.push('https://verses.quran.com/' + r.qc + '/' + pad3(surah) + pad3(ayah) + '.mp3');
+    list.push(r.base + pad3(surah) + pad3(ayah) + '.mp3');
+    return list;
+  },
+  url(surah, ayah, reciterId) { return this.sources(surah, ayah, reciterId)[0]; },
+  tryNextSource() {
+    const st = this.state;
+    if (!st.srcList || st.srcIdx >= st.srcList.length - 1) return false;
+    st.srcIdx++;
+    const a = this.init();
+    a.src = st.srcList[st.srcIdx];
+    try { a.load(); } catch (e) {}
+    const p = a.play();
+    if (p && p.catch) p.catch(() => { this.tryNextSource(); });
+    return true;
   },
   play(surah, ayah, reciterId) {
     if (audioHub.adhanEl) { try { audioHub.adhanEl.pause(); audioHub.adhanEl.currentTime = 0; } catch (e) {} }
     const a = this.init();
     const rec = reciterId || S.reciter;
-    const src = this.url(surah, ayah, rec);
+    const list = this.sources(surah, ayah, rec);
     this.state.surah = surah;
     this.state.ayah = ayah;
     this.state.reciter = rec;
+    this.state.srcList = list;
+    this.state.srcIdx = 0;
     this.state.error = null;
-    this.state.triedAlt = false;
+    const src = list[0];
     if (a.src !== src) {
       a.src = src;
       try { a.load(); } catch (e) {}
@@ -211,7 +213,7 @@ const player = {
       this.syncUI();
       if (this.state.error === 'NotAllowedError') {
         showAudioError('سفاري محتاج ضغطة تانية: اضغط «استماع» مرة كمان');
-      } else {
+      } else if (!this.tryNextSource()) {
         showAudioError('الصوت مش شغال. اتأكد من الإنترنت، وإن زرار الصامت مش شغال، وارفع الصوت.');
       }
     });
@@ -231,7 +233,7 @@ const player = {
     try {
       const d = await getJSON(surahFile(surah));
       const next = d.ayahs.find(a => a.n === ayah + 1);
-      if (next) { this.play(surah, next.n, this.state.reciter); markPlaying(next.n); }
+      if (next) this.play(surah, next.n, this.state.reciter);
       else this.stop();
     } catch (e) { this.stop(); }
   },
@@ -252,28 +254,8 @@ const player = {
     renderMini();
   }
 };
-function markPlaying() {}
 
-function renderMini() {
-  const old = $('#mini');
-  if (old) old.remove();
-  if (!player.state.playing) { document.body.classList.remove('has-mini'); return; }
-  document.body.classList.add('has-mini');
-  const st = player.state;
-  const r = RECITERS.find(x => x.id === st.reciter);
-  const bar = document.createElement('div');
-  bar.id = 'mini';
-  bar.className = 'miniplayer';
-  bar.innerHTML = `<div class="grow"><b>سورة ${esc(surahName(st.surah))} • آية ${toAr(st.ayah)}</b>
-    <small>${esc(r ? r.name : '')}</small></div>
-    <button class="icon-btn" id="miniStop" aria-label="إيقاف">✕</button>`;
-  document.body.appendChild(bar);
-  $('#miniStop').onclick = () => player.stop();
-}
-let _surahNames = {};
-function surahName(n) { return _surahNames[n] || ('سورة ' + n); }
-
-/* ---------------- audio hub ---------------- */
+/* ---------------- audio hub (stops every sound when leaving a screen) ---------------- */
 const audioHub = {
   adhanEl: null,
   stopAll() {
@@ -294,6 +276,27 @@ const audioHub = {
     return this.adhanEl.play();
   }
 };
+
+let _surahNames = {};
+function surahName(n) { return _surahNames[n] || ''; }
+function surahLabel(n) { const nm = _surahNames[n]; return nm ? 'سورة ' + nm : 'سورة ' + n; }
+
+function renderMini() {
+  const old = document.getElementById('mini');
+  if (old) old.remove();
+  if (!player.state.playing) { document.body.classList.remove('has-mini'); return; }
+  document.body.classList.add('has-mini');
+  const st = player.state;
+  const r = RECITERS.find(x => x.id === st.reciter);
+  const bar = document.createElement('div');
+  bar.id = 'mini';
+  bar.className = 'miniplayer';
+  bar.innerHTML = `<div class="grow"><b>${esc(surahLabel(st.surah))} • آية ${toAr(st.ayah)}</b>
+    <small>${esc(r ? r.name : '')}</small></div>
+    <button class="icon-btn" id="miniStop" aria-label="إيقاف">✕</button>`;
+  document.body.appendChild(bar);
+  document.getElementById('miniStop').onclick = () => player.stop();
+}
 
 /* ---------------- router ---------------- */
 function route() {
@@ -325,7 +328,7 @@ async function viewMushaf() {
     view().innerHTML = `<div class="empty">تعذر تحميل بيانات المصحف. تأكد من الاتصال بالإنترنت أول مرة.</div>`;
     return;
   }
-  S.surahs.forEach(s => { _surahNames[s.n] = s.name.replace('سُورَةُ ', '').replace(/^سورة\s*/, ''); });
+  S.surahs.forEach(s => { _surahNames[s.n] = s.name.replace('سُورَةُ ', '').replace(/^سورة\s*/, '').replace(/ٱ/g, 'ا'); });
   const total = S.surahs.reduce((a, s) => a + s.count, 0);
   if (S.mode === 'pages') { try { await loadPages(); } catch (e) {} }
   view().innerHTML = `
@@ -535,6 +538,9 @@ function openSheet(html) {
 }
 
 async function openVerse(surah, ayah, src) {
+  if (!Object.keys(_surahNames).length) {
+    try { S.surahs = S.surahs || await getJSON('data/surahs.json'); S.surahs.forEach(s => { _surahNames[s.n] = s.name.replace('سُورَةُ ', '').replace(/^سورة\s*/, '').replace(/ٱ/g, 'ا'); }); } catch (e) {}
+  }
   let text = typeof src === 'string' ? src : null;
   if (!text) {
     const d = (src && src.ayahs) ? src : await getJSON(surahFile(surah));
@@ -548,7 +554,7 @@ async function openVerse(surah, ayah, src) {
   if (span) span.classList.add('sel');
   openSheet(`
     <div class="row between" style="margin-bottom:10px">
-      <h3 style="margin:0">سورة ${esc(surahName(surah))} • الآية ${toAr(ayah)}</h3>
+      <h3 style="margin:0">${esc(surahLabel(surah))} • الآية ${toAr(ayah)}</h3>
       <button class="btn ghost" id="closeSheet">إغلاق</button>
     </div>
     <div class="verse-box">${esc(text)} <span class="ayah-num">${toAr(ayah)}</span></div>
