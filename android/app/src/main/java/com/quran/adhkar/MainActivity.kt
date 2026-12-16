@@ -167,6 +167,9 @@ class MainActivity : Activity() {
         @JavascriptInterface fun checkForUpdate() { runOnUiThread { checkForUpdate(silent = false) } }
         @JavascriptInterface fun askNotificationPermission() { runOnUiThread { askNotificationPermission(true) } }
         @JavascriptInterface fun schedulePrayers(json: String) { PrayerAlarms.schedule(applicationContext, json) }
+        @JavascriptInterface fun setAdhanVoice(v: String) {
+            getSharedPreferences("app", MODE_PRIVATE).edit().putString("adhanVoice", v).apply()
+        }
         @JavascriptInterface fun showToast(msg: String) { toast(msg) }
     }
 

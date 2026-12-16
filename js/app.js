@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.3.0';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -1722,6 +1722,7 @@ function viewSettings() {
   };
   if ($('#selMuezzin')) $('#selMuezzin').onchange = (e) => {
     S.adhanVoice = e.target.value; store.set('adhanVoice', S.adhanVoice);
+    if (ANDROID_APP) { try { ANDROID_APP.setAdhanVoice(S.adhanVoice); } catch (err) {} }
     if (audioHub.adhanEl) { try { audioHub.adhanEl.pause(); } catch (err) {} audioHub.adhanEl = null; }
     toast('تم اختيار صوت المؤذن');
   };
@@ -1855,7 +1856,10 @@ function boot() {
     list.forEach(s => { _surahNames[s.n] = s.name.replace('سُورَةُ ', '').replace(/^سورة\s*/, '').replace(/ٱ/g, 'ا'); });
   }).catch(() => {});
   route();
-  if (ANDROID_APP) setTimeout(() => { try { scheduleNativePrayers(); } catch (e) {} }, 1500);
+  if (ANDROID_APP) setTimeout(() => {
+    try { scheduleNativePrayers(); } catch (e) {}
+    try { ANDROID_APP.setAdhanVoice(S.adhanVoice || 'adhan'); } catch (e) {}
+  }, 1500);
   // تسجيل الـservice worker + تحديث صامت (بدون ما المستخدم يقفل ويفتح التطبيق)
   initMediaSession();
   setTimeout(() => { runDailyReminders(false).catch(() => {}); }, 4000);
