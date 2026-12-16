@@ -1,0 +1,9 @@
+{
+ "primary_source": "api.quran.com v4 text_uthmani (Quran Foundation / KFGQPC Uthmani)",
+ "check_source": "api.alquran.cloud edition quran-uthmani (Tanzil)",
+ "verses_compared": 6236,
+ "exact_char_match_pct": 21.66,
+ "verses_identical_after_removing_diacritics_pct": 93.78,
+ "word_match_pct": 99.63,
+ "avg_char_similarity_pct": 99.22
+}
