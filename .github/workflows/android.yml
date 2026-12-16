@@ -53,10 +53,61 @@ jobs:
           echo "--- mushaf + tafsir ---"; unzip -l out/quran-adhkar.apk | grep -c "assets/data/tafsir/"
           echo "--- version ---"; unzip -p out/quran-adhkar.apk META-INF/com/android/build/gradle/app-metadata.properties 2>/dev/null | head -5 || true
 
+      - name: Verify signatures and manifest
+        run: |
+          BT=$(ls -d ${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/* | sort -V | tail -1)
+          echo "--- badging ---"
+          $BT/aapt dump badging out/quran-adhkar.apk | grep -E "^package:|sdkVersion|targetSdkVersion"
+          echo "--- signatures ---"
+          $BT/apksigner verify --print-certs -v out/quran-adhkar.apk | head -25
+          echo "--- v1 signature files ---"
+          unzip -l out/quran-adhkar.apk | grep -E "META-INF/(CERT|MANIFEST|.*\.SF)" || echo "NO V1 FILES"
+
       - uses: actions/upload-artifact@v4
         with:
           name: apk
           path: out/*
+
+  emulator-old:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: out
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install and run on Android 6 (API 23)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 23
+          target: default
+          arch: x86
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb shell getprop ro.build.version.sdk
+            adb install -r out/quran-adhkar.apk
+            adb shell dumpsys package io.github.invite_suq_mw.twa | grep -i "versionCode\|minSdk" | head -4
+            adb shell am start -n io.github.invite_suq_mw.twa/com.quran.adhkar.MainActivity
+            sleep 10
+            adb exec-out screencap -p > old-api-home.png
+            adb logcat -d | grep -i "AndroidRuntime\|FATAL" | tail -10 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: old-api-shots
+          path: '*.png'
 
   emulator:
     needs: build

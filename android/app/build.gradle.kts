@@ -14,7 +14,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.invite_suq_mw.twa"
-        minSdk = 24
+        minSdk = 21
         targetSdk = 34
         versionCode = (providers.gradleProperty("appVersionCode").orNull ?: "2").toInt()
         versionName = providers.gradleProperty("appVersionName").orNull ?: "2.0.0"
@@ -22,6 +22,9 @@ android {
 
     signingConfigs {
         create("release") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
             if (ksFile.exists()) {
                 storeFile = rootProject.file(ks.getProperty("storeFile"))
                 storePassword = ks.getProperty("storePassword")
