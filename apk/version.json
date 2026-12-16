@@ -1,7 +1,7 @@
 {
-  "versionCode": 8,
-  "versionName": "2.3.3",
-  "apkUrl": "https://invite-souq-mw.github.io/quran-app/download/quran-adhkar-2.3.3.apk",
-  "sha256": "ca88751ee4ea8485d6c5645f00c1f974d533238ea1e8c6eb96f1342a82b5bdc9",
-  "notes": "تثبيت أضمن: يشتغل على أندرويد 5 وأحدث، وتوقيع كامل v1+v2+v3."
+  "versionCode": 9,
+  "versionName": "2.3.4",
+  "apkUrl": "https://invite-souq-mw.github.io/quran-app/download/quran-adhkar-2.3.4.apk",
+  "sha256": "2e7b21e5ab44b761f5e1bcc63bda4ac07fe0a67a14e418defc8edf79166c054e",
+  "notes": "صورة الآية بقت بتطلع بخط متشبك صح على كل الأجهزة، وأرقام الآيات بزخرفة المصحف بخط القرآن."
 }
