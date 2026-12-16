@@ -117,13 +117,18 @@ shot shot-11-after-install.png
 echo "--- version after self-update ---"
 adb shell dumpsys package $PKG | grep -i "versionCode" | head -2 || true
 
-echo "=== 3) قناة إشعار الأذان ==="
-adb shell am start -n $ACT --es route /settings
-sleep 12
-adb shell am force-stop $PKG
+echo "=== 3) إشعار الأذان بصوت المؤذن المختار ==="
 adb logcat -c
-adb shell am broadcast -n $PKG/com.quran.adhkar.PrayerReceiver --es name "اختبار" || true
-sleep 4
-adb shell dumpsys notification --noredact 2>/dev/null | grep -i "adhan_\|حان وقت" | head -8 || true
+adb shell am start -n $ACT --es setVoice adhan3
+sleep 6
+adb shell am force-stop $PKG
+adb shell am start -n $ACT --ez testAdhan true
+sleep 8
+echo "--- channels (sound per voice) ---"
+adb shell dumpsys notification --noredact 2>/dev/null | grep -A6 "adhan_adhan" | head -40 || true
+echo "--- posted notification ---"
+adb shell dumpsys notification --noredact 2>/dev/null | grep -i -B2 -A6 "حان وقت" | head -30 || true
+adb shell cmd statusbar expand-notifications || true
+sleep 3
 shot shot-12-notification.png
-adb logcat -d | grep -i "adhan\|Notification" | tail -10 || true
+adb logcat -d | grep -i "UpdateManager" | tail -6 || true

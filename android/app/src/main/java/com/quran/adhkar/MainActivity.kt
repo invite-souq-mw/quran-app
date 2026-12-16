@@ -78,6 +78,19 @@ class MainActivity : Activity() {
             }
         }
 
+        // أدوات اختبار (تُستخدم من CI فقط): تعيين صوت المؤذن وإطلاق إشعار أذان
+        intent?.getStringExtra("setVoice")?.let { v ->
+            getSharedPreferences("app", MODE_PRIVATE).edit().putString("adhanVoice", v).apply()
+            PrayerReceiver.ensureChannels(applicationContext)
+            Log.i("UpdateManager", "test: adhan voice set to " + v)
+        }
+        if (intent?.getBooleanExtra("testAdhan", false) == true) {
+            PrayerReceiver.postNow(applicationContext, "اختبار")
+            Log.i("UpdateManager", "test: adhan notification posted")
+            finish()
+            return
+        }
+
         val route = intent?.getStringExtra("route")
         val url = if (route.isNullOrBlank()) "$ASSET_BASE/index.html" else "$ASSET_BASE/index.html#$route"
         web.loadUrl(url)
