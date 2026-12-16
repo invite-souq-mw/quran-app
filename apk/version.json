@@ -1,7 +1,7 @@
 {
-  "versionCode": 4,
-  "versionName": "2.2.0",
-  "apkUrl": "https://github.com/invite-souq-mw/quran-app/releases/download/v2.2.0/quran-adhkar.apk",
-  "sha256": "8dda5a3880fb3a480211b3ad6dc5d6bfde32494694e4f5e8e448cce5925c5c9c",
-  "notes": "نسخة 2.2.0: علامات وآخر موضع، تشغيل السورة كاملة، بحث في القرآن، ورد وختمة، قبلة، مشاركة الآية كصورة، تنزيل صوت السورة، ملاحظات، نسخة احتياطية، ترجمة إنجليزية، خط KGFQPC، ٣ أصوات مؤذنين، تنبيه يومي وتذكير الورد."
+  "versionCode": 5,
+  "versionName": "2.3.0",
+  "apkUrl": "https://github.com/invite-souq-mw/quran-app/releases/download/v2.3.0/quran-adhkar.apk",
+  "sha256": "2aa1003c7e15c8e53cf0222b9dbe64245f7c52147d988710d3d827ff48a34c7d",
+  "notes": "تحديث: إشعار الأذان بقى بصوت المؤذن المختار، وتحسينات صغيرة."
 }
