@@ -122,6 +122,11 @@ sleep 2
 echo "--- version after self-update ---"
 adb shell dumpsys package $PKG | grep -i "versionCode" | head -2 || true
 
+echo "--- إعادة تثبيت النسخة الجديدة قبل اختبار الإشعار ---"
+adb install -r -d out/quran-adhkar.apk || true
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null || true
+adb shell dumpsys package $PKG | grep -i versionCode | head -2 || true
+
 echo "=== 3) إشعار الأذان بصوت المؤذن المختار ==="
 adb logcat -c
 adb shell am start -n $ACT --es setVoice adhan3
