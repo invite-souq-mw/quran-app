@@ -5,12 +5,12 @@
 'use strict';
 
 const RECITERS = [
-  { id: 'alafasy',  name: 'مشاري العفاسي',        base: 'https://everyayah.com/data/Alafasy_128kbps/' },
-  { id: 'sudais',   name: 'عبد الرحمن السديس',    base: 'https://everyayah.com/data/Abdurrahmaan_As-Sudais_192kbps/' },
-  { id: 'minshawi', name: 'محمد صديق المنشاوي',   base: 'https://everyayah.com/data/Minshawy_Murattal_128kbps/' },
-  { id: 'husary',   name: 'محمود خليل الحصري',    base: 'https://everyayah.com/data/Husary_128kbps/' },
-  { id: 'muaiqly',  name: 'ماهر المعيقلي',        base: 'https://everyayah.com/data/MaherAlMuaiqly128kbps/' },
-  { id: 'basit',    name: 'عبد الباسط عبد الصمد', base: 'https://everyayah.com/data/Abdul_Basit_Murattal_192kbps/' }
+  { id: 'alafasy',  name: 'مشاري العفاسي',        base: 'https://everyayah.com/data/Alafasy_128kbps/', alt: 'ar.alafasy' },
+  { id: 'sudais',   name: 'عبد الرحمن السديس',    base: 'https://everyayah.com/data/Abdurrahmaan_As-Sudais_192kbps/', alt: null },
+  { id: 'minshawi', name: 'محمد صديق المنشاوي',   base: 'https://everyayah.com/data/Minshawy_Murattal_128kbps/', alt: 'ar.minshawi' },
+  { id: 'husary',   name: 'محمود خليل الحصري',    base: 'https://everyayah.com/data/Husary_128kbps/', alt: 'ar.husary' },
+  { id: 'muaiqly',  name: 'ماهر المعيقلي',        base: 'https://everyayah.com/data/MaherAlMuaiqly128kbps/', alt: 'ar.mahermuaiqly' },
+  { id: 'basit',    name: 'عبد الباسط عبد الصمد', base: 'https://everyayah.com/data/Abdul_Basit_Murattal_192kbps/', alt: null }
 ];
 
 const METHODS = [
@@ -70,6 +70,7 @@ const PRAYERS = [
   { key: 'isha',    name: 'العشاء' }
 ];
 
+const AYAH_OFFSETS = [0,7,293,493,669,789,954,1160,1235,1364,1473,1596,1707,1750,1802,1901,2029,2140,2250,2348,2483,2595,2673,2791,2855,2932,3159,3252,3340,3409,3469,3503,3533,3606,3660,3705,3788,3970,4058,4133,4218,4272,4325,4414,4473,4510,4545,4583,4612,4630,4675,4735,4784,4846,4901,4979,5075,5104,5126,5150,5163,5177,5188,5199,5217,5229,5241,5271,5323,5375,5419,5447,5475,5495,5551,5591,5622,5672,5712,5758,5800,5829,5848,5884,5909,5931,5948,5967,5993,6023,6043,6058,6079,6090,6098,6106,6125,6130,6138,6146,6157,6168,6176,6179,6188,6193,6197,6204,6207,6213,6216,6221,6225,6230];
 const PHRASES = ['سبحان الله', 'الحمد لله', 'الله أكبر', 'لا إله إلا الله', 'أستغفر الله', 'لا حول ولا قوة إلا بالله'];
 
 /* ---------------- storage ---------------- */
@@ -159,9 +160,21 @@ const player = {
     a.addEventListener('play', () => { this.state.playing = true; this.syncUI(); });
     a.addEventListener('pause', () => { this.state.playing = false; this.syncUI(); });
     a.addEventListener('error', () => {
+      const st = this.state;
+      if (!st.triedAlt) {
+        const alt = this.altUrl(st.surah, st.ayah, st.reciter);
+        if (alt) {
+          st.triedAlt = true;
+          a.src = alt;
+          try { a.load(); } catch (e) {}
+          const p2 = a.play();
+          if (p2 && p2.catch) p2.catch(() => {});
+          return;
+        }
+      }
       this.state.playing = false;
       this.syncUI();
-      toast('الصوت محتاج إنترنت أول مرة. بعد كده بيشتغل أوفلاين.');
+      showAudioError('مش قادر أجيب الصوت. اتأكد من الإنترنت أو جرّب شيخ تاني.');
     });
     this.el = a;
     return a;
@@ -169,6 +182,12 @@ const player = {
   url(surah, ayah, reciterId) {
     const r = RECITERS.find(x => x.id === reciterId) || RECITERS[0];
     return r.base + pad3(surah) + pad3(ayah) + '.mp3';
+  },
+  altUrl(surah, ayah, reciterId) {
+    const r = RECITERS.find(x => x.id === reciterId) || RECITERS[0];
+    if (!r.alt) return null;
+    const g = AYAH_OFFSETS[surah - 1] + ayah;
+    return 'https://cdn.islamic.network/quran/audio/128/' + r.alt + '/' + g + '.mp3';
   },
   play(surah, ayah, reciterId) {
     if (audioHub.adhanEl) { try { audioHub.adhanEl.pause(); audioHub.adhanEl.currentTime = 0; } catch (e) {} }
@@ -179,6 +198,7 @@ const player = {
     this.state.ayah = ayah;
     this.state.reciter = rec;
     this.state.error = null;
+    this.state.triedAlt = false;
     if (a.src !== src) {
       a.src = src;
       try { a.load(); } catch (e) {}
