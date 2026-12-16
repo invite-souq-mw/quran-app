@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -104,6 +104,8 @@ const S = {
   showEn: store.get('showEn', true),
   kfgqpc: store.get('kfgqpc', true),
   adhanVoice: store.get('adhanVoice', 'adhan'),
+  daily: store.get('daily', { on: false, time: '09:00', kind: 'ayah', last: '' }),
+  wirdRemind: store.get('wirdRemind', { on: false, time: '20:00', last: '' }),
   wird: store.get('wird', { on: false, perDay: 4, days: {}, start: null }),
   last: store.get('last', null),
   tasbih: store.get('tasbih', { count: 0, total: 0, phrase: PHRASES[0], target: 33 }),
@@ -1515,6 +1517,51 @@ function viewMarks() {
   };
 }
 
+/* ---------------- التنبيهات اليومية ---------------- */
+function randomAyahRef() {
+  const day = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 86400000);
+  const idx = (day * 137) % 6236;
+  let surah = 1;
+  for (let i = 1; i <= 114; i++) { if (AYAH_OFFSETS[i - 1] <= idx) surah = i; else break; }
+  const ayah = idx - AYAH_OFFSETS[surah - 1] + 1;
+  return { surah, ayah };
+}
+function hhmmNow() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+async function notifyLocal(title, body, tag) {
+  if (ANDROID_APP) { try { ANDROID_APP.showToast(title + ' — ' + body); } catch (e) {} return; }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification(title, { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: tag || 'daily', renotify: true, vibrate: [200, 100, 200] });
+  } catch (e) {
+    try { new Notification(title, { body, icon: 'icons/icon-192.png' }); } catch (e2) {}
+  }
+}
+async function runDailyReminders(force) {
+  const today = todayKey();
+  const now = hhmmNow();
+  if (S.daily.on && (force || (now >= S.daily.time && S.daily.last !== today))) {
+    let body = '';
+    if (S.daily.kind === 'ayah') {
+      const ref = randomAyahRef();
+      try {
+        const d = await getJSON(surahFile(ref.surah));
+        const v = d.ayahs.find(a => a.n === ref.ayah);
+        body = (v ? v.t : '') + ' — ' + surahName(ref.surah) + ': ' + toAr(ref.ayah);
+      } catch (e) { body = 'اقرأ وردك من القرآن النهاردة'; }
+      await notifyLocal('آية اليوم', body, 'ayah');
+    } else {
+      const dh = PHRASES[Math.floor(Math.random() * PHRASES.length)];
+      await notifyLocal('ذكر اليوم', dh + ' — كرّرها ١٠٠ مرة', 'dhikr');
+    }
+    S.daily.last = today; store.set('daily', S.daily);
+  }
+  if (S.wirdRemind.on && (force || (now >= S.wirdRemind.time && S.wirdRemind.last !== today))) {
+    const done = !!(S.wird.days || {})[today];
+    if (!done) await notifyLocal('تذكير الورد', 'لسه ما خلصتش ورد النهاردة — افتح المصحف وكمّل من صفحة ' + toAr(wirdStartPage()), 'wird');
+    S.wirdRemind.last = today; store.set('wirdRemind', S.wirdRemind);
+  }
+}
+
 function viewSettings() {
   const VER_TEXT = ANDROID_APP ? APP_VERSION + ' · أندرويد ' + ANDROID_APP.versionName() : APP_VERSION;
   view().innerHTML = `
@@ -1552,6 +1599,28 @@ function viewSettings() {
         <button class="btn primary block" id="btnOffline">تحميل كل القرآن والتفسير للاستخدام أوفلاين</button>
         <div class="progress"><i id="offBar"></i></div>
         <p class="small muted" id="offMsg" style="margin:8px 0 0">—</p>
+      </div>
+    </div>
+    <div class="settings-group">
+      <h3>التنبيهات اليومية</h3>
+      <div class="card pad">
+        <div class="row between">
+          <span class="small">تنبيه يومي بآية أو ذكر</span>
+          <button class="switch ${S.daily.on ? 'on' : ''}" id="swDaily"></button>
+        </div>
+        <div class="row" style="gap:8px;margin-top:10px">
+          <input type="time" id="dailyTime" value="${S.daily.time}" style="flex:1;padding:8px;border-radius:10px;background:var(--surface-2);color:var(--text);border:1px solid var(--border)">
+          <select id="dailyKind" style="flex:1;padding:8px;border-radius:10px;background:var(--surface-2);color:var(--text);border:1px solid var(--border)">
+            <option value="ayah" ${S.daily.kind === 'ayah' ? 'selected' : ''}>آية</option>
+            <option value="dhikr" ${S.daily.kind === 'dhikr' ? 'selected' : ''}>ذكر</option>
+          </select>
+        </div>
+        <div class="row between" style="margin-top:12px">
+          <span class="small">تذكير لو فاتك وردك</span>
+          <button class="switch ${S.wirdRemind.on ? 'on' : ''}" id="swWirdRemind"></button>
+        </div>
+        <input type="time" id="wirdTime" value="${S.wirdRemind.time}" style="width:100%;margin-top:8px;padding:8px;border-radius:10px;background:var(--surface-2);color:var(--text);border:1px solid var(--border)">
+        <p class="small muted" style="margin:8px 0 0">التنبيه بيوصل وانت فاتح التطبيق أو في الخلفية؛ على نسخة أندرويد بيوصل كإشعار نظام حتى لو التطبيق مقفول.</p>
       </div>
     </div>
     <div class="settings-group">
@@ -1633,6 +1702,19 @@ function viewSettings() {
   $('#selReciter').onchange = e => { S.reciter = e.target.value; store.set('reciter', S.reciter); toast('تم اختيار القارئ'); };
   $('#swAuto').onclick = e => { S.autoNext = !S.autoNext; store.set('autoNext', S.autoNext); e.currentTarget.classList.toggle('on', S.autoNext); };
   $('#btnOffline').onclick = downloadAll;
+  if ($('#swDaily')) $('#swDaily').onclick = async (e) => {
+    S.daily.on = !S.daily.on; store.set('daily', S.daily);
+    e.currentTarget.classList.toggle('on', S.daily.on);
+    if (S.daily.on) { await askNotifications(); toast('التنبيه اليومي الساعة ' + S.daily.time); }
+  };
+  if ($('#dailyTime')) $('#dailyTime').onchange = (e) => { S.daily.time = e.target.value || '09:00'; store.set('daily', S.daily); toast('وقت التنبيه: ' + S.daily.time); };
+  if ($('#dailyKind')) $('#dailyKind').onchange = (e) => { S.daily.kind = e.target.value; store.set('daily', S.daily); };
+  if ($('#swWirdRemind')) $('#swWirdRemind').onclick = async (e) => {
+    S.wirdRemind.on = !S.wirdRemind.on; store.set('wirdRemind', S.wirdRemind);
+    e.currentTarget.classList.toggle('on', S.wirdRemind.on);
+    if (S.wirdRemind.on) { await askNotifications(); toast('تذكير الورد الساعة ' + S.wirdRemind.time); }
+  };
+  if ($('#wirdTime')) $('#wirdTime').onchange = (e) => { S.wirdRemind.time = e.target.value || '20:00'; store.set('wirdRemind', S.wirdRemind); };
   if ($('#swFont')) $('#swFont').onclick = (e) => {
     S.kfgqpc = !S.kfgqpc; store.set('kfgqpc', S.kfgqpc);
     e.currentTarget.classList.toggle('on', S.kfgqpc);
@@ -1776,6 +1858,8 @@ function boot() {
   if (ANDROID_APP) setTimeout(() => { try { scheduleNativePrayers(); } catch (e) {} }, 1500);
   // تسجيل الـservice worker + تحديث صامت (بدون ما المستخدم يقفل ويفتح التطبيق)
   initMediaSession();
+  setTimeout(() => { runDailyReminders(false).catch(() => {}); }, 4000);
+  setInterval(() => { runDailyReminders(false).catch(() => {}); }, 60000);
   if (!ANDROID_APP && 'serviceWorker' in navigator) {
     const hadController = !!navigator.serviceWorker.controller;
     let reloading = false;
