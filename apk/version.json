@@ -1,7 +1,7 @@
 {
-  "versionCode": 2,
-  "versionName": "2.0.0",
-  "apkUrl": "https://github.com/invite-souq-mw/quran-app/releases/download/v2.0.0/quran-adhkar.apk",
-  "sha256": "81953e825318851420dee7a1d6ea91cddd0266dcae82e286217d7604ec859dfa",
-  "notes": "نسخة أندرويد المبنية: المصحف والتفسير والأذكار جوه التطبيق، وتعمل أوفلاين من أول تشغيل."
+  "versionCode": 3,
+  "versionName": "2.0.1",
+  "apkUrl": "https://github.com/invite-souq-mw/quran-app/releases/download/v2.0.1/quran-adhkar.apk",
+  "sha256": "6c1600d932effc24bde7898dc1681c07346e689b5c49b22f8f187677af4dfed0",
+  "notes": "تحديث: فحص نسخة جديدة من مصدر ثابت مع مصدر احتياطي، وإصلاحات صغيرة."
 }
