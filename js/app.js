@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -255,6 +255,29 @@ const player = {
   },
   pause() { if (this.el) this.el.pause(); },
   stop() { if (this.el) { this.el.pause(); this.el.currentTime = 0; } this.state.playing = false; this.syncUI(); },
+  async playPrev() {
+    const { surah, ayah } = this.state;
+    if (!surah) return;
+    if (ayah > 1) { this.play(surah, ayah - 1, this.state.reciter); return; }
+    this.stop();
+  },
+  mediaSession() {
+    if (!('mediaSession' in navigator) || !this.state.surah) return;
+    try {
+      const name = surahName(this.state.surah);
+      const rec = (RECITERS.find(r => r.id === this.state.reciter) || {}).name || '';
+      navigator.mediaSession.metadata = new window.MediaMetadata({
+        title: 'سورة ' + name + ' • آية ' + toAr(this.state.ayah),
+        artist: rec,
+        album: 'قرآن وأذكار',
+        artwork: [
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }
+        ]
+      });
+      navigator.mediaSession.playbackState = this.state.playing ? 'playing' : 'paused';
+    } catch (e) {}
+  },
   async playNext() {
     const { surah, ayah } = this.state;
     if (!surah) return;
@@ -273,6 +296,16 @@ const player = {
       if (span) span.classList.add('playing');
       const rb = document.querySelector(`.reciter[data-r="${this.state.reciter}"]`);
       if (rb) rb.classList.add('on');
+    }
+    this.mediaSession();
+    if (this.state.playing) {
+      const sp = document.querySelector(`.mushaf .v[data-s="${this.state.surah}"][data-n="${this.state.ayah}"]`);
+      if (sp) {
+        const r = sp.getBoundingClientRect();
+        if (r.top < 90 || r.bottom > window.innerHeight - 90) {
+          try { sp.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { sp.scrollIntoView(); }
+        }
+      }
     }
     const btn = document.querySelector('#playBtn');
     if (btn) {
@@ -429,7 +462,12 @@ async function viewSurah(n) {
     <div class="mushaf" id="mushaf">${d.ayahs.map(a =>
       `<span class="v" data-s="${n}" data-n="${a.n}">${a.t} <span class="ayah-num">${toAr(a.n)}</span></span> `
     ).join('')}</div>
-    <div class="row" style="gap:8px;margin-top:18px">
+    <div class="row" style="gap:8px;margin-top:18px;align-items:center">
+      <select id="selReciterSurah" style="max-width:100%;flex:1">
+        ${RECITERS.map(r => `<option value="${r.id}" ${r.id === S.reciter ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
+      </select>
+    </div>
+    <div class="row" style="gap:8px;margin-top:8px">
       <button class="btn grow" id="readAll">استماع للسورة كاملة</button>
       <button class="btn grow" id="nextSurah">السورة التالية ←</button>
     </div>`;
@@ -459,6 +497,11 @@ async function viewSurah(n) {
   $('#fPlus').onclick = () => setSize(S.qsize + 2);
   $('#fMinus').onclick = () => setSize(S.qsize - 2);
   $('#readAll').onclick = () => player.play(n, 1, S.reciter);
+  $('#selReciterSurah').onchange = (e) => {
+    S.reciter = e.target.value; store.set('reciter', S.reciter);
+    if (player.state.surah === n) player.play(n, player.state.ayah, S.reciter);
+    toast('الشيخ: ' + (RECITERS.find(r => r.id === S.reciter) || {}).name);
+  };
   if (n < 114) $('#nextSurah').onclick = () => { location.hash = `#/surah/${n + 1}`; };
   else $('#nextSurah').style.display = 'none';
   $('#mushaf').addEventListener('click', (e) => {
@@ -1183,6 +1226,18 @@ function unlockAudioOnce() {
   document.removeEventListener('click', unlockAudioOnce);
 }
 
+/* ---------------- lock screen controls ---------------- */
+function initMediaSession() {
+  if (!('mediaSession' in navigator)) return;
+  const ms = navigator.mediaSession;
+  const set = (a, fn) => { try { ms.setActionHandler(a, fn); } catch (e) {} };
+  set('play', () => { if (player.state.surah) player.play(player.state.surah, player.state.ayah, player.state.reciter); });
+  set('pause', () => player.pause());
+  set('nexttrack', () => player.playNext());
+  set('previoustrack', () => player.playPrev());
+  set('stop', () => player.stop());
+}
+
 /* ---------------- boot ---------------- */
 function boot() {
   applyTheme();
@@ -1196,9 +1251,14 @@ function boot() {
   $('#settingsBtn').onclick = () => { location.hash = '#/settings'; };
   document.addEventListener('touchstart', unlockAudioOnce, { once: true, passive: true });
   document.addEventListener('click', unlockAudioOnce, { once: true });
+  getJSON('data/surahs.json').then(list => {
+    S.surahs = S.surahs || list;
+    list.forEach(s => { _surahNames[s.n] = s.name.replace('سُورَةُ ', '').replace(/^سورة\s*/, '').replace(/ٱ/g, 'ا'); });
+  }).catch(() => {});
   route();
   if (ANDROID_APP) setTimeout(() => { try { scheduleNativePrayers(); } catch (e) {} }, 1500);
   // تسجيل الـservice worker + تحديث صامت (بدون ما المستخدم يقفل ويفتح التطبيق)
+  initMediaSession();
   if (!ANDROID_APP && 'serviceWorker' in navigator) {
     const hadController = !!navigator.serviceWorker.controller;
     let reloading = false;
