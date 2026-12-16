@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -643,12 +643,21 @@ function normAr(t) {
 }
 async function buildQIndex(progress) {
   if (S._qidx) return S._qidx;
-  const idx = [];
-  for (let n = 1; n <= 114; n++) {
-    const d = await getJSON(surahFile(n));
-    d.ayahs.forEach(a => idx.push({ s: n, n: a.n, t: a.t, nt: normAr(a.t) }));
-    if (progress && n % 10 === 0) progress(n);
+  const nums = Array.from({ length: 114 }, (_, i) => i + 1);
+  const files = {};
+  let done = 0;
+  for (let i = 0; i < nums.length; i += 12) {
+    const batch = nums.slice(i, i + 12);
+    await Promise.all(batch.map(async n => { try { files[n] = await getJSON(surahFile(n)); } catch (e) {} }));
+    done += batch.length;
+    if (progress) progress(Math.min(done, 114));
   }
+  const idx = [];
+  nums.forEach(n => {
+    const d = files[n];
+    if (!d) return;
+    d.ayahs.forEach(a => idx.push({ s: n, n: a.n, t: a.t, nt: normAr(a.t) }));
+  });
   S._qidx = idx;
   return idx;
 }
