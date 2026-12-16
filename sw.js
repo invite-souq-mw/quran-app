@@ -1,5 +1,5 @@
 /* Service worker — أوفلاين أولًا */
-const VER = 'qp-v5';
+const VER = 'qp-v6';
 const CORE = [
   './',
   './index.html',
@@ -62,11 +62,20 @@ self.addEventListener('fetch', (e) => {
   }
 
   const sameOrigin = url.origin === self.location.origin;
-  const cacheable = sameOrigin || isAudio(url.href) || /everyayah\.com|islamcan\.com/.test(url.host);
+  const isCode = /\.(js|css)$/i.test(url.pathname) || req.destination === 'script' || req.destination === 'style';
+  const cacheable = sameOrigin || isAudio(url.href) || /islamic\.network|quran\.com|everyayah\.com|islamcan\.com/.test(url.host);
 
   e.respondWith((async () => {
     const caches_ = await caches.open(VER);
     const cached = await caches_.match(req, { ignoreSearch: true });
+    // الكود (js/css) يتجاب من الشبكة الأول عشان التحديثات توصل فورًا
+    if (cached && isCode && sameOrigin) {
+      try {
+        const fresh = await fetch(req);
+        if (fresh && fresh.ok) { caches_.put(req, fresh.clone()).catch(() => {}); return fresh; }
+      } catch (err) {}
+      return cached;
+    }
     if (cached) {
       if (!isAudio(url.href)) {
         fetch(req).then(r => { if (r && r.ok) caches_.put(req, r.clone()); }).catch(() => {});
