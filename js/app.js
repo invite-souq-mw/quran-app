@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -362,7 +362,8 @@ function renderMini() {
 /* ---------------- router ---------------- */
 function route() {
   const h = location.hash.replace(/^#\/?/, '') || 'mushaf';
-  const [page, arg] = h.split('/');
+  const parts = h.split('/');
+  const page = parts[0], arg = parts[1], arg2 = parts[2];
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === page));
   audioHub.stopAll();
   document.onkeydown = null;
@@ -370,7 +371,8 @@ function route() {
   closeSheet(true);
   window.scrollTo(0, 0);
   if (page === 'mushaf') return viewMushaf();
-  if (page === 'surah') return viewSurah(+arg);
+  if (page === 'surah') return viewSurah(+arg, +arg2 || 0);
+  if (page === 'search') return viewSearch();
   if (page === 'page') return viewPage(+arg);
   if (page === 'adhkar') return arg ? viewAdhkarCat(+arg) : viewAdhkar();
   if (page === 'tasbih') return viewTasbih();
@@ -405,6 +407,7 @@ async function viewMushaf() {
       <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <input id="surahSearch" type="search" placeholder="ابحث باسم السورة أو رقمها" autocomplete="off">
     </div>
+    <a class="btn block" href="#/search" style="margin:2px 0 10px">ابحث في نص القرآن</a>
     <div class="section-title"><h2>فهرس السور</h2><span>${toAr(S.surahs.length)} سورة • ${toAr(total)} آية</span></div>
     <div class="mode-seg">
       <button data-m="pages" class="${S.mode === 'pages' ? 'on' : ''}">قراءة بصفحات (٦٠٤)</button>
@@ -440,7 +443,7 @@ async function viewMushaf() {
   });
 }
 
-async function viewSurah(n) {
+async function viewSurah(n, jumpAyah) {
   if (!n) return viewMushaf();
   view().innerHTML = `<div class="loading"><div class="spinner"></div>جاري فتح السورة…</div>`;
   let d;
@@ -510,6 +513,16 @@ async function viewSurah(n) {
     openVerse(n, +span.dataset.n, d);
   });
   if (player.state.playing && player.state.surah === n) player.syncUI();
+  if (jumpAyah) {
+    setTimeout(() => {
+      const el = document.querySelector(`.v[data-s="${n}"][data-n="${jumpAyah}"]`);
+      if (el) {
+        el.classList.add('jump-hl');
+        try { el.scrollIntoView({ block: 'center' }); } catch (e) {}
+        setTimeout(() => el.classList.remove('jump-hl'), 2600);
+      }
+    }, 250);
+  }
 }
 
 
@@ -619,6 +632,63 @@ async function viewPage(p) {
     if (e.key === 'ArrowRight' && p > 1) location.hash = `#/page/${p - 1}`;
   };
   if (player.state.playing) player.syncUI();
+}
+
+/* ---------------- search ---------------- */
+function normAr(t) {
+  return String(t)
+    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ').trim();
+}
+async function buildQIndex(progress) {
+  if (S._qidx) return S._qidx;
+  const idx = [];
+  for (let n = 1; n <= 114; n++) {
+    const d = await getJSON(surahFile(n));
+    d.ayahs.forEach(a => idx.push({ s: n, n: a.n, t: a.t, nt: normAr(a.t) }));
+    if (progress && n % 10 === 0) progress(n);
+  }
+  S._qidx = idx;
+  return idx;
+}
+async function viewSearch() {
+  view().innerHTML = `
+    <div class="reader-head">
+      <a class="icon-btn" href="#/mushaf" aria-label="رجوع">→</a>
+      <div class="name" style="font-family:var(--font-ui);font-size:15px">البحث في القرآن</div>
+      <span class="chip">${toAr(6236)} آية</span>
+    </div>
+    <div class="search">
+      <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input id="qSearch" type="search" placeholder="اكتب كلمة أو جزء من آية" autocomplete="off">
+    </div>
+    <div id="qRes"></div>`;
+  const input = $('#qSearch');
+  const box = $('#qRes');
+  box.innerHTML = '<p class="small muted" style="margin-top:12px">اكتب حرفين على الأقل. البحث شغال أوفلاين على نص القرآن كله.</p>';
+  let idx = null, tmr = null;
+  const ensure = async () => {
+    if (idx) return idx;
+    box.innerHTML = '<div class="loading"><div class="spinner"></div>جاري تجهيز الفهرس…</div>';
+    idx = await buildQIndex(n => { const el = box.querySelector('.loading'); if (el) el.innerHTML = '<div class="spinner"></div>جاري تجهيز الفهرس… ' + toAr(n) + '/١١٤'; });
+    return idx;
+  };
+  const run = async () => {
+    const q = normAr(input.value || '');
+    if (q.length < 2) { box.innerHTML = '<p class="small muted" style="margin-top:12px">اكتب حرفين على الأقل.</p>'; return; }
+    const data = await ensure();
+    const hits = data.filter(x => x.nt.indexOf(q) >= 0);
+    if (!hits.length) { box.innerHTML = '<p class="small muted" style="margin-top:12px">مفيش نتائج لكلمة «' + esc(input.value) + '».</p>'; return; }
+    const shown = hits.slice(0, 80);
+    box.innerHTML = `<p class="small muted" style="margin:10px 0 8px">${toAr(hits.length)} نتيجة${hits.length > shown.length ? ' — أول ' + toAr(shown.length) : ''}</p>` +
+      shown.map(x => `<a class="res-row" href="#/surah/${x.s}/${x.n}">
+        <div class="res-ref">${esc(surahName(x.s))} • آية ${toAr(x.n)}</div>
+        <div class="res-text">${esc(x.t)}</div>
+      </a>`).join('');
+  };
+  input.oninput = () => { clearTimeout(tmr); tmr = setTimeout(run, 300); };
+  input.focus();
 }
 
 /* ---------------- verse sheet ---------------- */
