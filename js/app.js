@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.3.0';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -98,6 +98,8 @@ const S = {
   adhanOn: store.get('adhanOn', true),
   notifOn: store.get('notifOn', false),
   mode: store.get('mode', 'pages'),
+  marks: store.get('marks', []),
+  last: store.get('last', null),
   tasbih: store.get('tasbih', { count: 0, total: 0, phrase: PHRASES[0], target: 33 }),
   adhkar: store.get('adhkar', {})
 };
@@ -108,6 +110,25 @@ const view = () => $('#view');
 const AR = '٠١٢٣٤٥٦٧٨٩';
 const toAr = n => String(n).replace(/[0-9]/g, d => AR[+d]);
 const pad3 = n => String(n).padStart(3, '0');
+
+/* ---------------- العلامات وآخر موضع ---------------- */
+function saveLast(pos) {
+  S.last = Object.assign({ ts: Date.now() }, pos);
+  store.set('last', S.last);
+}
+function isMarked(p) { return S.marks.indexOf(p) >= 0; }
+function toggleMark(p) {
+  const i = S.marks.indexOf(p);
+  if (i >= 0) S.marks.splice(i, 1); else S.marks.push(p);
+  S.marks.sort((a, b) => a - b);
+  store.set('marks', S.marks);
+  return i < 0;
+}
+function pageNames(p) {
+  const pg = PAGE_MAP[p];
+  if (!pg) return '';
+  return pg.s.map(seg => surahName(seg.s)).join(' • ');
+}
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function showAudioError(msg) {
@@ -312,6 +333,7 @@ function route() {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === page));
   audioHub.stopAll();
   document.onkeydown = null;
+  window.onscroll = null;
   closeSheet(true);
   window.scrollTo(0, 0);
   if (page === 'mushaf') return viewMushaf();
@@ -321,6 +343,7 @@ function route() {
   if (page === 'tasbih') return viewTasbih();
   if (page === 'prayer') return viewPrayer();
   if (page === 'settings') return viewSettings();
+  if (page === 'marks') return viewMarks();
   viewMushaf();
 }
 window.addEventListener('hashchange', route);
@@ -337,7 +360,14 @@ async function viewMushaf() {
   S.surahs.forEach(s => { _surahNames[s.n] = s.name.replace('سُورَةُ ', '').replace(/^سورة\s*/, '').replace(/ٱ/g, 'ا'); });
   const total = S.surahs.reduce((a, s) => a + s.count, 0);
   if (S.mode === 'pages') { try { await loadPages(); } catch (e) {} }
+  const last = S.last;
+  const resumeHref = last ? (last.mode === 'pages' ? '#/page/' + last.page : '#/surah/' + last.surah) : '';
+  const resumeLabel = last ? (last.mode === 'pages' ? 'صفحة ' + toAr(last.page) : surahName(last.surah) + ' • آية ' + toAr(last.ayah)) : '';
   view().innerHTML = `
+    ${last ? `<a class="resume-card" href="${resumeHref}">
+      <span class="resume-ico">↩</span>
+      <span class="grow"><b>كمّل من ${resumeLabel}</b><small>آخر موضع وقفت عنده</small></span>
+    </a>` : ''}
     <div class="search">
       <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <input id="surahSearch" type="search" placeholder="ابحث باسم السورة أو رقمها" autocomplete="off">
@@ -347,6 +377,7 @@ async function viewMushaf() {
       <button data-m="pages" class="${S.mode === 'pages' ? 'on' : ''}">قراءة بصفحات (٦٠٤)</button>
       <button data-m="scroll" class="${S.mode === 'scroll' ? 'on' : ''}">قراءة بالآيات</button>
     </div>
+    <a class="btn block marks-link" href="#/marks">★ العلامات (${toAr(S.marks.length)})</a>
     <div class="surah-list" id="surahList"></div>
     <div class="footer-credit">
       <div>© ٢٠٢٦ محمد وليد — جميع الحقوق محفوظة</div>
@@ -407,6 +438,18 @@ async function viewSurah(n) {
     store.set('qsize', S.qsize);
     applyFont();
     const el = $('.fontctl .val'); if (el) el.textContent = toAr(S.qsize);
+  };
+  saveLast({ mode: 'scroll', surah: n, ayah: 1 });
+  let scrollTmr = null;
+  window.onscroll = () => {
+    clearTimeout(scrollTmr);
+    scrollTmr = setTimeout(() => {
+      const els = document.querySelectorAll('.v');
+      for (const el of els) {
+        const r = el.getBoundingClientRect();
+        if (r.bottom > 140) { saveLast({ mode: 'scroll', surah: n, ayah: +el.dataset.n }); break; }
+      }
+    }, 400);
   };
   $('#modeBtn').onclick = () => {
     S.mode = 'pages'; store.set('mode', S.mode);
@@ -470,6 +513,7 @@ async function viewPage(p) {
     <div class="reader-head">
       <a class="icon-btn" href="#/mushaf" aria-label="رجوع">→</a>
       <div class="name" style="font-family:var(--font-ui);font-size:14px">${esc(names)}</div>
+      <button class="icon-btn mark-btn ${isMarked(p) ? 'on' : ''}" id="markBtn" aria-label="علامة الحفظ">${isMarked(p) ? '★' : '☆'}</button>
       <div class="fontctl">
         <button id="fMinus" aria-label="تصغير الخط">−</button>
         <span class="val">${toAr(S.qsize)}</span>
@@ -494,6 +538,14 @@ async function viewPage(p) {
     store.set('qsize', S.qsize);
     applyFont();
     const el = $('.fontctl .val'); if (el) el.textContent = toAr(S.qsize);
+  };
+  saveLast({ mode: 'pages', page: p });
+  $('#markBtn').onclick = () => {
+    const added = toggleMark(p);
+    const b = $('#markBtn');
+    b.textContent = added ? '★' : '☆';
+    b.classList.toggle('on', added);
+    toast(added ? 'تم تعليم الصفحة ' + toAr(p) : 'تم شيل العلامة من الصفحة ' + toAr(p));
   };
   $('#fPlus').onclick = () => setSize(S.qsize + 2);
   $('#fMinus').onclick = () => setSize(S.qsize - 2);
@@ -958,6 +1010,40 @@ function scheduleAdhan() {
 }
 
 /* ---------------- settings ---------------- */
+
+function viewMarks() {
+  const marks = S.marks.slice().sort((a, b) => a - b);
+  view().innerHTML = `
+    <div class="section-title"><h2>العلامات</h2><span>${toAr(marks.length)} صفحة معلّمة</span></div>
+    ${marks.length ? `
+      <div class="marks-list">
+        ${marks.map(p => `
+          <div class="mark-row">
+            <a class="grow" href="#/page/${p}">
+              <b>صفحة ${toAr(p)}</b>
+              <small>${esc(pageNames(p))}</small>
+            </a>
+            <button class="icon-btn del" data-p="${p}" aria-label="مسح العلامة">✕</button>
+          </div>`).join('')}
+      </div>
+      <button class="btn block" id="clearMarks" style="margin-top:14px">مسح كل العلامات</button>`
+      : `<div class="empty">مفيش صفحات معلّمة لسه. افتح أي صفحة من المصحف ودوس ☆ فوق.</div>`}
+    <a class="btn block" href="#/mushaf" style="margin-top:12px">رجوع لفهرس السور</a>`;
+  document.querySelectorAll('.mark-row .del').forEach(b => {
+    b.onclick = () => {
+      const p = +b.dataset.p;
+      toggleMark(p);
+      toast('تم مسح علامة صفحة ' + toAr(p));
+      viewMarks();
+    };
+  });
+  const clear = $('#clearMarks');
+  if (clear) clear.onclick = () => {
+    S.marks = []; store.set('marks', S.marks);
+    toast('تم مسح كل العلامات');
+    viewMarks();
+  };
+}
 
 function viewSettings() {
   const VER_TEXT = ANDROID_APP ? APP_VERSION + ' · أندرويد ' + ANDROID_APP.versionName() : APP_VERSION;

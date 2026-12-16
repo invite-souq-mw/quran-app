@@ -292,3 +292,18 @@ body.has-mini .sheet-body{padding-bottom:calc(90px + var(--safe-b))}
 .footer-credit{text-align:center;color:var(--muted);font-size:11.5px;line-height:1.9;padding:26px 6px 8px;border-top:1px solid var(--border);margin-top:18px}
 
 .footer-credit .credit-en{direction:ltr;unicode-bidi:isolate}
+
+/* ---- العلامات وآخر موضع ---- */
+.resume-card{display:flex;gap:12px;align-items:center;background:linear-gradient(180deg,rgba(216,180,106,.16),rgba(216,180,106,.05));border:1px solid rgba(216,180,106,.35);border-radius:16px;padding:13px 16px;margin:0 0 12px;color:var(--text);text-decoration:none}
+.resume-card .resume-ico{font-size:20px;color:#d8b46a}
+.resume-card b{display:block;font-size:15px}
+.resume-card small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.mark-btn{font-size:19px;line-height:1;color:var(--muted);padding:0 6px}
+.mark-btn.on{color:#d8b46a}
+.marks-link{margin:4px 0 12px;text-align:center}
+.marks-list{display:flex;flex-direction:column;gap:8px}
+.mark-row{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px}
+.mark-row a{color:var(--text);text-decoration:none;display:block}
+.mark-row b{display:block;font-size:15px}
+.mark-row small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.mark-row .del{color:#e07a7a}
