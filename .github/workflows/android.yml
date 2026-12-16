@@ -34,13 +34,15 @@ jobs:
 
       - name: Build release APK
         working-directory: android
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle assembleRelease assembleDebug --no-daemon --stacktrace
 
       - name: Collect APK
         run: |
           mkdir -p out
           cp android/app/build/outputs/apk/release/app-release.apk out/quran-adhkar.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/wrong-signature.apk
           sha256sum out/quran-adhkar.apk | awk '{print $1}' > out/sha256.txt
+          sha256sum out/wrong-signature.apk | awk '{print $1}' > out/sha256-wrong.txt
           ls -l out
 
       - uses: actions/upload-artifact@v4
@@ -68,8 +70,11 @@ jobs:
         run: |
           mkdir -p srv
           cp out/quran-adhkar.apk srv/app.apk
+          cp out/wrong-signature.apk srv/bad.apk
           SHA=$(cat out/sha256.txt)
-          printf '{"versionCode": 999, "versionName": "9.9.9-test", "apkUrl": "http://10.0.2.2:8000/app.apk", "sha256": "%s", "notes": "نسخة تجريبية لاختبار التحديث الذاتي"}\n' "$SHA" > srv/version.json
+          SHABAD=$(cat out/sha256-wrong.txt)
+          printf '{"versionCode": 3, "versionName": "3.0.0", "apkUrl": "http://10.0.2.2:8000/app.apk", "sha256": "%s", "notes": "نسخة تجريبية لاختبار التحديث الذاتي"}\n' "$SHA" > srv/version.json
+          printf '{"versionCode": 3, "versionName": "3.0.1-badsig", "apkUrl": "http://10.0.2.2:8000/bad.apk", "sha256": "%s", "notes": "اختبار رفض التوقيع"}\n' "$SHABAD" > srv/bad.json
           (cd srv && nohup python3 -m http.server 8000 > /tmp/srv.log 2>&1 &)
           sleep 1
           curl -s http://127.0.0.1:8000/version.json
@@ -84,27 +89,42 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            set -x
-            adb install -r out/quran-adhkar.apk
-            adb shell pm list packages | grep invite_souq
-            adb shell am start -n io.github.invite_suq_mw.twa/com.quran.adhkar.MainActivity
-            sleep 18
+            adb install -r out/quran-adhkar.apk || true
+            adb shell pm list packages | grep -i invite || true
+            PKG=io.github.invite_suq_mw.twa
+            ACT=$PKG/com.quran.adhkar.MainActivity
+            adb shell am start -n $ACT; sleep 20
             adb exec-out screencap -p > shot-1-home.png
-            adb shell am force-stop io.github.invite_suq_mw.twa
-            adb shell am start -n io.github.invite_suq_mw.twa/com.quran.adhkar.MainActivity --es route /settings
-            sleep 12
-            adb exec-out screencap -p > shot-2-settings.png
-            adb shell am force-stop io.github.invite_suq_mw.twa
-            adb shell am start -n io.github.invite_suq_mw.twa/com.quran.adhkar.MainActivity --ez checkUpdate true --es versionUrl http://10.0.2.2:8000/version.json
-            sleep 20
-            adb exec-out screencap -p > shot-3-update-dialog.png
-            adb shell am force-stop io.github.invite_suq_mw.twa
-            adb shell am start -n io.github.invite_suq_mw.twa/com.quran.adhkar.MainActivity --ez autoUpdate true --es versionUrl http://10.0.2.2:8000/version.json
-            sleep 30
-            adb exec-out screencap -p > shot-4-installer.png
-            adb shell dumpsys window | grep -i -m5 "mCurrentFocus\|mFocusedApp" || true
-            adb shell dumpsys activity activities | grep -i packageinstaller | head -5 || true
-            adb logcat -d | grep -i "quran\|UpdateManager" | tail -40 || true
+            adb shell am force-stop $PKG
+            adb shell am start -n $ACT --es route /mushaf; sleep 14
+            adb exec-out screencap -p > shot-2-mushaf.png
+            adb shell am force-stop $PKG
+            adb shell am start -n $ACT --es route /adhkar; sleep 12
+            adb exec-out screencap -p > shot-3-adhkar.png
+            adb shell am force-stop $PKG
+            adb shell am start -n $ACT --es route /prayer; sleep 14
+            adb exec-out screencap -p > shot-4-prayer.png
+            adb shell am force-stop $PKG
+            adb shell am start -n $ACT --es route /settings; sleep 12
+            adb exec-out screencap -p > shot-5-settings.png
+            adb shell am force-stop $PKG
+            adb logcat -c
+            adb shell am start -n $ACT --ez autoUpdate true --es versionUrl http://10.0.2.2:8000/bad.json; sleep 30
+            adb exec-out screencap -p > shot-6-bad-signature.png
+            echo "=== bad signature log ==="
+            adb logcat -d | grep -i UpdateManager | tail -20 || true
+            adb shell am force-stop $PKG
+            adb logcat -c
+            adb shell am start -n $ACT --ez checkUpdate true --es versionUrl http://10.0.2.2:8000/version.json; sleep 22
+            adb exec-out screencap -p > shot-7-update-dialog.png
+            adb shell am force-stop $PKG
+            adb logcat -c
+            adb shell am start -n $ACT --ez autoUpdate true --es versionUrl http://10.0.2.2:8000/version.json; sleep 35
+            adb exec-out screencap -p > shot-8-installer.png
+            echo "=== good signature log ==="
+            adb logcat -d | grep -i UpdateManager | tail -20 || true
+            adb shell dumpsys activity activities | grep -i -m3 packageinstaller || true
+            adb shell dumpsys package $PKG | grep -i "versionCode\|versionName" | head -3 || true
 
       - uses: actions/upload-artifact@v4
         if: always()

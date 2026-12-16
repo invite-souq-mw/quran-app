@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -105,6 +106,7 @@ class MainActivity : Activity() {
     private fun showUpdateDialog(info: UpdateManager.Info) {
         if (dialogShown || isFinishing) return
         dialogShown = true
+        Log.i("UpdateManager", "showing update dialog for " + info.versionName)
         AlertDialog.Builder(this)
             .setTitle("تحديث جديد متاح (${info.versionName})")
             .setMessage(info.notes.ifBlank { "فيه نسخة أحدث من التطبيق. التحديث بيتم من غير ما تفقد إعداداتك." })
@@ -139,6 +141,7 @@ class MainActivity : Activity() {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            Log.i("UpdateManager", "installer intent launched for " + file.absolutePath)
             startActivity(i)
         } catch (e: Exception) {
             toast("مش قادر أفتح مثبّت الحزم: ${e.message}")

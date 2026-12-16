@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -13,6 +14,8 @@ import java.net.URL
 import java.security.MessageDigest
 
 object UpdateManager {
+
+    private const val TAG = "UpdateManager"
 
     const val DEFAULT_VERSION_URL = "https://invite-souq-mw.github.io/quran-app/apk/version.json"
     var overrideUrl: String? = null
@@ -50,6 +53,7 @@ object UpdateManager {
             conn.disconnect()
         }
         val o = JSONObject(text)
+        Log.i(TAG, "version.json: versionCode=" + o.optInt("versionCode") + " versionName=" + o.optString("versionName"))
         return Info(
             o.getInt("versionCode"),
             o.optString("versionName"),
@@ -66,21 +70,26 @@ object UpdateManager {
                 val out = File(dir, "update-${info.versionCode}.apk")
                 if (out.exists()) out.delete()
                 val sha = download(info.apkUrl, out)
+                Log.i(TAG, "downloaded " + out.length() + " bytes, sha256=" + sha)
                 if (info.sha256.isNotBlank() && !sha.equals(info.sha256, ignoreCase = true)) {
+                    Log.w(TAG, "SHA256 MISMATCH expected=" + info.sha256 + " got=" + sha)
                     main.post { onError("البصمة مش مطابقة، التحديث اتلغى") }
                     return@Thread
                 }
                 val archive = archiveInfo(pm, out.absolutePath)
+                Log.i(TAG, "apk package=" + archive?.packageName + " expected=" + packageName)
                 if (archive == null || archive.packageName != packageName) {
                     main.post { onError("الملف مش نسخة من نفس التطبيق، التحديث اتلغى") }
                     return@Thread
                 }
                 val newSigs = signerDigests(archive)
                 val curSigs = signerDigests(currentInfo(pm, packageName))
+                Log.i(TAG, "apk signer=" + newSigs + " installed signer=" + curSigs)
                 if (newSigs.isEmpty() || curSigs.isEmpty() || newSigs.intersect(curSigs).isEmpty()) {
                     main.post { onError("توقيع التحديث مختلف عن توقيع التطبيق، التحديث اتلغى") }
                     return@Thread
                 }
+                Log.i(TAG, "SIGNATURE OK - ready to install " + out.absolutePath)
                 main.post { onReady(out) }
             } catch (e: Exception) {
                 main.post { onError(e.message ?: "فشل تنزيل التحديث") }
