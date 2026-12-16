@@ -158,6 +158,8 @@ curl -sL -o /tmp/old233.apk https://github.com/invite-souq-mw/quran-app/releases
 ls -l /tmp/old233.apk
 adb uninstall $PKG || true
 adb install /tmp/old233.apk
+adb shell cmd statusbar collapse || true
+sleep 2
 adb shell am start -n $ACT
 sleep 14
 shot shot-16-update-dialog.png
