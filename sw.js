@@ -4,7 +4,7 @@
    - VER هنا هو نسخة الكاش؛ بيتغير مع كل نشر عشان المتصفح يكتشف إن فيه تحديث.
    - skipWaiting في الـinstall و clients.claim في الـactivate: النسخة الجديدة تاخد السيطرة فورًا.
    - الصفحة نفسها بتعمل reload مرة واحدة بس لما الـcontroller يتغير (شوف js/app.js). */
-const VER = 'qp-v21';
+const VER = 'qp-v22';
 const CORE = [
   './',
   './index.html',
@@ -21,10 +21,13 @@ const CORE = [
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
   './fonts/amiriquran-400.woff2',
+  './fonts/uthmanic-hafs.woff2',
   './fonts/cairo-400.woff2',
   './fonts/cairo-600.woff2',
   './fonts/cairo-700.woff2',
-  './audio/adhan.mp3'
+  './audio/adhan.mp3',
+  './audio/adhan2.mp3',
+  './audio/adhan3.mp3'
 ];
 
 self.addEventListener('install', (e) => {

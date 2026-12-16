@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -102,6 +102,8 @@ const S = {
   dlAudio: store.get('dlAudio', {}),
   notes: store.get('notes', {}),
   showEn: store.get('showEn', true),
+  kfgqpc: store.get('kfgqpc', true),
+  adhanVoice: store.get('adhanVoice', 'adhan'),
   wird: store.get('wird', { on: false, perDay: 4, days: {}, start: null }),
   last: store.get('last', null),
   tasbih: store.get('tasbih', { count: 0, total: 0, phrase: PHRASES[0], target: 33 }),
@@ -331,7 +333,7 @@ const audioHub = {
   playAdhan() {
     try { player.pause(); } catch (e) {}
     if (!this.adhanEl) {
-      const a = new Audio('audio/adhan.mp3');
+      const a = new Audio('audio/' + (S.adhanVoice || 'adhan') + '.mp3');
       a.style.display = 'none';
       a.id = 'adhanAudio';
       document.body.appendChild(a);
@@ -504,7 +506,7 @@ async function viewSurah(n, jumpAyah) {
       </div>
     </div>
     ${n !== 1 && n !== 9 ? `<div class="basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>` : ''}
-    <div class="mushaf" id="mushaf">${d.ayahs.map(a =>
+    <div class="mushaf ${S.kfgqpc ? 'kfgqpc' : ''}" id="mushaf">${d.ayahs.map(a =>
       `<span class="v" data-s="${n}" data-n="${a.n}">${a.t} <span class="ayah-num">${toAr(a.n)}</span></span> `
     ).join('')}</div>
     <div class="row" style="gap:8px;margin-top:18px;align-items:center">
@@ -644,7 +646,7 @@ async function viewPage(p) {
     </div>
     <div class="page-shell" id="pageShell">
       <div class="page-head"><span>الجزء ${toAr(page.juz)}</span><span>${esc(names)}</span></div>
-      <div class="mushaf" id="mushaf">${body}</div>
+      <div class="mushaf ${S.kfgqpc ? 'kfgqpc' : ''}" id="mushaf">${body}</div>
       <div class="page-foot"><span class="page-num">${toAr(p)}</span></div>
     </div>
     <div class="pager">
@@ -1553,6 +1555,27 @@ function viewSettings() {
       </div>
     </div>
     <div class="settings-group">
+      <h3>خط المصحف</h3>
+      <div class="card pad">
+        <div class="row between">
+          <span class="small">خط مصحف المدينة (KFGQPC عثماني)</span>
+          <button class="switch ${S.kfgqpc ? 'on' : ''}" id="swFont"></button>
+        </div>
+        <p class="small muted" style="margin:8px 0 0">خط المدينة الرسمي، محفوظ جوه التطبيق وبيشتغل أوفلاين.</p>
+      </div>
+    </div>
+    <div class="settings-group">
+      <h3>صوت المؤذن</h3>
+      <div class="card pad">
+        <select id="selMuezzin" style="max-width:100%;width:100%">
+          <option value="adhan" ${S.adhanVoice === 'adhan' ? 'selected' : ''}>أذان ١ — الحرم المكي</option>
+          <option value="adhan2" ${S.adhanVoice === 'adhan2' ? 'selected' : ''}>أذان ٢ — مؤذن ثاني</option>
+          <option value="adhan3" ${S.adhanVoice === 'adhan3' ? 'selected' : ''}>أذان ٣ — مؤذن ثالث</option>
+        </select>
+        <button class="btn block" id="btnMuezzinTest" style="margin-top:10px">اسمع الأذان المختار</button>
+      </div>
+    </div>
+    <div class="settings-group">
       <h3>الترجمة</h3>
       <div class="card pad">
         <div class="row between">
@@ -1610,6 +1633,17 @@ function viewSettings() {
   $('#selReciter').onchange = e => { S.reciter = e.target.value; store.set('reciter', S.reciter); toast('تم اختيار القارئ'); };
   $('#swAuto').onclick = e => { S.autoNext = !S.autoNext; store.set('autoNext', S.autoNext); e.currentTarget.classList.toggle('on', S.autoNext); };
   $('#btnOffline').onclick = downloadAll;
+  if ($('#swFont')) $('#swFont').onclick = (e) => {
+    S.kfgqpc = !S.kfgqpc; store.set('kfgqpc', S.kfgqpc);
+    e.currentTarget.classList.toggle('on', S.kfgqpc);
+    toast(S.kfgqpc ? 'خط KFGQPC شغال' : 'خط أميري');
+  };
+  if ($('#selMuezzin')) $('#selMuezzin').onchange = (e) => {
+    S.adhanVoice = e.target.value; store.set('adhanVoice', S.adhanVoice);
+    if (audioHub.adhanEl) { try { audioHub.adhanEl.pause(); } catch (err) {} audioHub.adhanEl = null; }
+    toast('تم اختيار صوت المؤذن');
+  };
+  if ($('#btnMuezzinTest')) $('#btnMuezzinTest').onclick = () => audioHub.playAdhan();
   if ($('#swEn')) $('#swEn').onclick = (e) => {
     S.showEn = !S.showEn; store.set('showEn', S.showEn);
     e.currentTarget.classList.toggle('on', S.showEn);
