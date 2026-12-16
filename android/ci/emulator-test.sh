@@ -66,6 +66,13 @@ echo "=== 2ب) صورة الآية ككارت (اختبار تشكيل الخط 
 open_route card-test 10
 shot shot-13-card.png
 
+echo "=== 2ج) أرقام الآيات في المصحف: حجم ٢٨ وأكبر حجم ==="
+open_route surah/1 8
+shot shot-14-mushaf-28.png
+for i in 1 2 3 4 5 6 7 8 9 10; do T=$(tap_text "+"); [ -n "$T" ] && adb shell input tap $T; sleep 1; done
+sleep 3
+shot shot-15-mushaf-max.png
+
 echo "=== 2) اختبار التحديث الذاتي من 2.0.1 ==="
 adb uninstall $PKG || true
 curl -sSL -o /tmp/old.apk "$OLD_APK_URL"

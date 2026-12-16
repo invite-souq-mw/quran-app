@@ -841,13 +841,20 @@ async function verseImageBlob(surah, ayah, text) {
   try {
     const aq = await cardFont('fonts/amiriquran-400.woff2');
     const ca = await cardFont('fonts/cairo-600.woff2');
-    const tspans = lines.map((l, i) => `<tspan x="540" dy="${i === 0 ? 0 : lineH}">${xmlEsc(l)}</tspan>`).join('');
+    const ha = await cardFont('fonts/uthmanic-hafs.woff2');
+    const numSize = Math.round(size * 0.92);
+    const tspans = lines.map((l, i) => {
+      const isLast = i === lines.length - 1;
+      const body = xmlEsc(l) + (isLast ? ` <tspan font-family="CardHafs" font-size="${numSize}">${xmlEsc(toAr(ayah))}</tspan>` : '');
+      return `<tspan x="540" dy="${i === 0 ? 0 : lineH}">${body}</tspan>`;
+    }).join('');
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <defs>
 <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1a26"/><stop offset="1" stop-color="#132c40"/></linearGradient>
 <style type="text/css"><![CDATA[
 @font-face{font-family:'CardQuran';src:url(${aq}) format('woff2');font-weight:400;font-style:normal;}
 @font-face{font-family:'CardCairo';src:url(${ca}) format('woff2');font-weight:600;font-style:normal;}
+@font-face{font-family:'CardHafs';src:url(${ha}) format('woff2');font-weight:400;font-style:normal;}
 ]]></style>
 </defs>
 <rect width="${W}" height="${H}" fill="url(#bg)"/>
@@ -881,7 +888,11 @@ async function verseImageBlob(surah, ayah, text) {
     ctx.fillText(header, W / 2, 150);
     ctx.fillStyle = '#f3f6fa'; ctx.font = size + 'px "Amiri Quran", "Amiri", serif';
     let y = startY;
-    lines.forEach(l => { ctx.fillText(l, W / 2, y); y += lineH; });
+    lines.forEach((l, i) => {
+      const isLast = i === lines.length - 1;
+      const line = isLast ? l + ' ' + toAr(ayah) : l;
+      ctx.fillText(line, W / 2, y); y += lineH;
+    });
     ctx.fillStyle = '#d8b46a'; ctx.font = '600 30px Cairo, system-ui, sans-serif';
     ctx.fillText(footer, W / 2, H - 110);
     return new Promise(res => c.toBlob(res, 'image/png', 0.95));
