@@ -298,7 +298,7 @@ async function viewMushaf() {
     <div class="surah-list" id="surahList"></div>
     <div class="footer-credit">
       <div>© ٢٠٢٦ محمد وليد — جميع الحقوق محفوظة</div>
-      <div>© 2026 Mohamed Waleed. All rights reserved.</div>
+      <div dir="ltr" class="credit-en">© 2026 Mohamed Waleed. All rights reserved.</div>
     </div>`;
   const list = $('#surahList');
   const draw = (q) => {
