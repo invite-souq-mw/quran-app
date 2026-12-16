@@ -5,7 +5,11 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.2.0';
+
+/* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
+const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
+  ? window.AndroidApp : null;
 
 const RECITERS = [
   { id: 'alafasy',  name: 'مشاري العفاسي',        ed: 'ar.alafasy',           br: 128, qc: 'Alafasy/mp3',            base: 'https://everyayah.com/data/Alafasy_128kbps/' },
@@ -890,6 +894,11 @@ function playAdhan() {
 }
 
 async function askNotifications() {
+  if (ANDROID_APP) {
+    try { ANDROID_APP.askNotificationPermission(); } catch (e) {}
+    toast('الإشعارات شغالة على أندرويد — هتوصلك حتى لو التطبيق مقفول');
+    return true;
+  }
   if (!('Notification' in window)) { toast('المتصفح لا يدعم الإشعارات'); return false; }
   if (Notification.permission === 'granted') return true;
   if (Notification.permission === 'denied') { toast('الإشعارات مرفوضة من إعدادات المتصفح'); return false; }
@@ -900,6 +909,7 @@ async function askNotifications() {
 }
 
 async function showPrayerNotification(title, body) {
+  if (ANDROID_APP) return; // الإشعارات على أندرويد بيتولّاها النظام
   try {
     const reg = await navigator.serviceWorker.ready;
     await reg.showNotification(title, {
@@ -912,8 +922,26 @@ async function showPrayerNotification(title, body) {
 }
 
 let adhanTimeouts = [];
+function scheduleNativePrayers() {
+  if (!ANDROID_APP) return;
+  try {
+    const now = new Date();
+    const list = [];
+    if (S.notifOn) {
+      for (let d = 0; d < 3; d++) {
+        const tt = timesFor(new Date(now.getTime() + d * 86400000));
+        [['fajr', 'الفجر'], ['dhuhr', 'الظهر'], ['asr', 'العصر'], ['maghrib', 'المغرب'], ['isha', 'العشاء']].forEach(([k, name]) => {
+          const at = tt[k];
+          if (at && at.getTime() > now.getTime()) list.push({ name, ts: at.getTime() });
+        });
+      }
+    }
+    ANDROID_APP.schedulePrayers(JSON.stringify(list));
+  } catch (e) {}
+}
 function scheduleAdhan() {
   adhanTimeouts.forEach(clearTimeout); adhanTimeouts = [];
+  scheduleNativePrayers();
   if (!S.adhanOn && !S.notifOn) return;
   const now = new Date();
   const t = timesFor(now);
@@ -975,6 +1003,7 @@ async function viewVerify() {
 }
 
 function viewSettings() {
+  const VER_TEXT = ANDROID_APP ? APP_VERSION + ' · أندرويد ' + ANDROID_APP.versionName() : APP_VERSION;
   view().innerHTML = `
     <div class="section-title"><h2>الإعدادات</h2><span>الكل محفوظ على جهازك</span></div>
     <div class="settings-group">
@@ -1022,7 +1051,7 @@ function viewSettings() {
         <p class="small muted" style="margin:0 0 8px">نص القرآن من Quran.com (رسم عثماني)، التفسير الميسر، التلاوات من Islamic Network وEveryAyah، المواقيت تُحسب على الجهاز بمكتبة adhan.</p>
         <div class="row between" style="padding:9px 0;border-top:1px solid var(--border)">
           <span class="small">الإصدار</span>
-          <b class="small" id="verTxt">${APP_VERSION}</b>
+          <b class="small" id="verTxt">${VER_TEXT}</b>
         </div>
         <div class="row between" style="padding:9px 0;border-top:1px solid var(--border)">
           <span class="small">التحديث</span>
@@ -1049,6 +1078,7 @@ function viewSettings() {
   // حالة التحديث
   const setSwTxt = (t) => { const el = $('#swTxt'); if (el) el.textContent = t; };
   const swState = async () => {
+    if (ANDROID_APP) { setSwTxt('تحديث ذاتي — بيتحقق عند كل فتح'); return null; }
     if (!('serviceWorker' in navigator)) { setSwTxt('غير مدعوم في هذا المتصفح'); return null; }
     let reg = null;
     try { reg = await navigator.serviceWorker.getRegistration(); } catch (e) {}
@@ -1058,6 +1088,7 @@ function viewSettings() {
   };
   swState();
   if ($('#btnCheckUpd')) $('#btnCheckUpd').onclick = async () => {
+    if (ANDROID_APP) { setSwTxt('بيفحص عند السيرفر…'); try { ANDROID_APP.checkForUpdate(); } catch (e) {} return; }
     const reg = await swState();
     if (!reg) return toast('التطبيق لسه بيسجّل نفسه، جرّب بعد لحظة');
     setSwTxt('بيفحص…');
@@ -1137,8 +1168,9 @@ function boot() {
   document.addEventListener('touchstart', unlockAudioOnce, { once: true, passive: true });
   document.addEventListener('click', unlockAudioOnce, { once: true });
   route();
+  if (ANDROID_APP) setTimeout(() => { try { scheduleNativePrayers(); } catch (e) {} }, 1500);
   // تسجيل الـservice worker + تحديث صامت (بدون ما المستخدم يقفل ويفتح التطبيق)
-  if ('serviceWorker' in navigator) {
+  if (!ANDROID_APP && 'serviceWorker' in navigator) {
     const hadController = !!navigator.serviceWorker.controller;
     let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
