@@ -4,7 +4,7 @@
    - VER هنا هو نسخة الكاش؛ بيتغير مع كل نشر عشان المتصفح يكتشف إن فيه تحديث.
    - skipWaiting في الـinstall و clients.claim في الـactivate: النسخة الجديدة تاخد السيطرة فورًا.
    - الصفحة نفسها بتعمل reload مرة واحدة بس لما الـcontroller يتغير (شوف js/app.js). */
-const VER = 'qp-v18';
+const VER = 'qp-v19';
 const CORE = [
   './',
   './index.html',
@@ -46,10 +46,50 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
-// لو الصفحة طلبت التحديث صريح
+// رسائل من الصفحة: تحديث فوري، تنزيل صوت سورة، مسح الصوت
 self.addEventListener('message', (e) => {
-  if (e.data === 'SKIP_WAITING' || (e.data && e.data.type === 'SKIP_WAITING')) {
-    self.skipWaiting();
+  const d = e.data || {};
+  if (d === 'SKIP_WAITING' || d.type === 'SKIP_WAITING') { self.skipWaiting(); return; }
+
+  if (d.type === 'CACHE_AUDIO' && Array.isArray(d.urls)) {
+    e.waitUntil((async () => {
+      const cache = await caches.open(VER);
+      let done = 0, ok = 0;
+      for (const u of d.urls) {
+        let stored = false;
+        try {
+          const hit = await cache.match(u);
+          if (hit) stored = true;
+          else {
+            for (let attempt = 0; attempt < 2 && !stored; attempt++) {
+              try {
+                const r = await fetch(u, { mode: 'no-cors', cache: 'no-store' });
+                if (r && (r.ok || r.type === 'opaque')) { await cache.put(u, r.clone()); stored = true; }
+              } catch (err) {}
+            }
+          }
+        } catch (err) {}
+        if (stored) ok++;
+        done++;
+        if (d.id && (done % 2 === 0 || done === d.urls.length)) {
+          const all = await self.clients.matchAll({ includeUncontrolled: true });
+          all.forEach(c => c.postMessage({ type: 'CACHE_AUDIO_PROGRESS', id: d.id, done, total: d.urls.length, ok }));
+        }
+      }
+      const all = await self.clients.matchAll({ includeUncontrolled: true });
+      all.forEach(c => c.postMessage({ type: 'CACHE_AUDIO_DONE', id: d.id, total: d.urls.length, ok }));
+    })());
+    return;
+  }
+
+  if (d.type === 'CLEAR_AUDIO') {
+    e.waitUntil((async () => {
+      const cache = await caches.open(VER);
+      const keys = await cache.keys();
+      await Promise.all(keys.filter(k => /\.mp3(\?|$)/i.test(k.url)).map(k => cache.delete(k)));
+      const all = await self.clients.matchAll({ includeUncontrolled: true });
+      all.forEach(c => c.postMessage({ type: 'CLEAR_AUDIO_DONE' }));
+    })());
   }
 });
 

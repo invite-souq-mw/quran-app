@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.8.0';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -99,6 +99,7 @@ const S = {
   notifOn: store.get('notifOn', false),
   mode: store.get('mode', 'pages'),
   marks: store.get('marks', []),
+  dlAudio: store.get('dlAudio', {}),
   wird: store.get('wird', { on: false, perDay: 4, days: {}, start: null }),
   last: store.get('last', null),
   tasbih: store.get('tasbih', { count: 0, total: 0, phrase: PHRASES[0], target: 33 }),
@@ -447,6 +448,40 @@ async function viewMushaf() {
   });
 }
 
+/* ---------------- تنزيل صوت السورة للاستخدام أوفلاين ---------------- */
+function audioUrlFor(surah, ayah, reciterId) {
+  const r = RECITERS.find(x => x.id === reciterId) || RECITERS[0];
+  const g = AYAH_OFFSETS[surah - 1] + ayah;
+  return 'https://cdn.islamic.network/quran/audio/' + r.br + '/' + r.ed + '/' + g + '.mp3';
+}
+function downloadSurahAudio(n, onProgress) {
+  return new Promise(async (resolve) => {
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) { resolve({ ok: false, reason: 'no-sw' }); return; }
+    let d;
+    try { d = await getJSON(surahFile(n)); } catch (e) { resolve({ ok: false, reason: 'data' }); return; }
+    const urls = d.ayahs.map(a => audioUrlFor(n, a.n, S.reciter));
+    const id = 'dl-' + n + '-' + Date.now();
+    const onMsg = (ev) => {
+      const m = ev.data || {};
+      if (m.id !== id) return;
+      if (m.type === 'CACHE_AUDIO_PROGRESS' && onProgress) onProgress(m.done, m.total);
+      if (m.type === 'CACHE_AUDIO_DONE') {
+        navigator.serviceWorker.removeEventListener('message', onMsg);
+        const ok = (m.ok == null) ? urls.length : m.ok;
+        if (ok > 0) {
+          S.dlAudio = S.dlAudio || {};
+          S.dlAudio[n] = ok;
+          store.set('dlAudio', S.dlAudio);
+        }
+        resolve({ ok: ok === urls.length, okCount: ok, total: urls.length });
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMsg);
+    navigator.serviceWorker.controller.postMessage({ type: 'CACHE_AUDIO', id, urls });
+    setTimeout(() => { navigator.serviceWorker.removeEventListener('message', onMsg); resolve({ ok: false, reason: 'timeout' }); }, 240000);
+  });
+}
+
 async function viewSurah(n, jumpAyah) {
   if (!n) return viewMushaf();
   view().innerHTML = `<div class="loading"><div class="spinner"></div>جاري فتح السورة…</div>`;
@@ -474,6 +509,11 @@ async function viewSurah(n, jumpAyah) {
         ${RECITERS.map(r => `<option value="${r.id}" ${r.id === S.reciter ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
       </select>
     </div>
+    <div class="row" style="gap:8px;margin-top:8px">
+      <button class="btn grow" id="dlAudioBtn">${S.dlAudio[n] ? 'الصوت منزّل ✓ (إعادة التنزيل)' : 'تنزيل صوت السورة'}</button>
+    </div>
+    <div class="progress" id="dlBar" hidden><i id="dlBarFill" style="width:0"></i></div>
+    <p class="small muted" id="dlMsg" style="margin:6px 2px 0;display:none"></p>
     <div class="row" style="gap:8px;margin-top:8px">
       <button class="btn grow" id="readAll">استماع للسورة كاملة</button>
       <button class="btn grow" id="nextSurah">السورة التالية ←</button>
@@ -503,6 +543,24 @@ async function viewSurah(n, jumpAyah) {
   };
   $('#fPlus').onclick = () => setSize(S.qsize + 2);
   $('#fMinus').onclick = () => setSize(S.qsize - 2);
+  $('#dlAudioBtn').onclick = async () => {
+    const bar = $('#dlBar'), fill = $('#dlBarFill'), msg = $('#dlMsg');
+    bar.hidden = false; msg.style.display = 'block';
+    msg.textContent = 'جاري تنزيل الصوت…';
+    const r = await downloadSurahAudio(n, (done, total) => {
+      fill.style.width = Math.round(done / total * 100) + '%';
+      msg.textContent = 'تم تنزيل ' + toAr(done) + ' من ' + toAr(total);
+    });
+    if (r.ok) {
+      fill.style.width = '100%';
+      msg.textContent = 'تم تنزيل صوت السورة كامل (' + toAr(r.okCount) + ' آية) — تشتغل أوفلاين.';
+      $('#dlAudioBtn').textContent = 'الصوت منزّل ✓ (إعادة التنزيل)';
+      toast('صوت السورة بقى متاح أوفلاين');
+    } else {
+      fill.style.width = Math.round((r.okCount || 0) / (r.total || 1) * 100) + '%';
+      msg.textContent = 'نزّل ' + toAr(r.okCount || 0) + ' من ' + toAr(r.total || 0) + ' آية. اضغط تاني عشان يكمل الباقي.';
+    }
+  };
   $('#readAll').onclick = () => player.play(n, 1, S.reciter);
   $('#selReciterSurah').onchange = (e) => {
     S.reciter = e.target.value; store.set('reciter', S.reciter);
@@ -704,6 +762,78 @@ async function viewSearch() {
   input.focus();
 }
 
+/* ---------------- مشاركة الآية كصورة ---------------- */
+function wrapArabic(ctx, text, maxWidth) {
+  const words = String(text).split(' ');
+  const lines = [];
+  let line = '';
+  for (const w of words) {
+    const test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = w; }
+    else line = test;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+async function verseImageBlob(surah, ayah, text) {
+  try {
+    if (document.fonts) {
+      await document.fonts.load('600 34px Cairo');
+      await document.fonts.load('56px "Amiri Quran"');
+      await document.fonts.load('56px Amiri');
+      await document.fonts.ready;
+    }
+  } catch (e) {}
+  const W = 1080, H = 1350;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#0b1a26'); g.addColorStop(1, '#132c40');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(216,180,106,.55)'; ctx.lineWidth = 6;
+  ctx.strokeRect(40, 40, W - 80, H - 80);
+  ctx.fillStyle = '#d8b46a';
+  ctx.font = '600 34px Cairo, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(surahName(surah) + ' • الآية ' + toAr(ayah), W / 2, 150);
+  try { ctx.direction = 'rtl'; } catch (e) {}
+  ctx.textAlign = 'center';
+  const size = text.length > 420 ? 34 : text.length > 240 ? 40 : 46;
+  ctx.font = size + 'px "Amiri Quran", "Amiri", serif';
+  ctx.fillStyle = '#f3f6fa';
+  const lines = wrapArabic(ctx, text, W - 460);
+  const lineH = Math.round(size * 1.9);
+  let y = Math.max(320, H / 2 - (lines.length * lineH) / 2);
+  lines.forEach(l => { ctx.fillText(l, W / 2, y); y += lineH; });
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#d8b46a';
+  ctx.font = '600 30px Cairo, system-ui, sans-serif';
+  ctx.fillText('قرآن وأذكار', W / 2, H - 110);
+  return new Promise(res => c.toBlob(res, 'image/png', 0.95));
+}
+async function shareVerseImage(surah, ayah, text) {
+  try {
+    toast('جاري تجهيز الصورة…');
+    const blob = await verseImageBlob(surah, ayah, text);
+    if (!blob) { toast('تعذر تجهيز الصورة'); return; }
+    const file = new File([blob], 'ayah-' + surah + '-' + ayah + '.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: surahName(surah) + ' • الآية ' + toAr(ayah) });
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = file.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast('تم تنزيل الصورة');
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    toast('تعذر تجهيز الصورة');
+  }
+}
+
 /* ---------------- verse sheet ---------------- */
 function closeSheet(silent) {
   const sheet = $('#sheet'), bd = $('#backdrop');
@@ -758,6 +888,7 @@ async function openVerse(surah, ayah, src) {
       <button class="btn primary grow" id="playBtn" data-s="${surah}">${player.state.playing && player.state.surah === surah && player.state.ayah === ayah ? 'إيقاف مؤقت' : 'استماع'}</button>
       <button class="btn grow" id="copyBtn">نسخ الآية</button>
     </div>
+    <button class="btn block" id="shareImgBtn" style="margin-bottom:14px">مشاركة الآية كصورة</button>
     <div class="tafsir" id="tafsirBox">
       <div class="tafsir-head"><span>التفسير الميسر</span><span class="chip" id="tafsirToggle">عرض</span></div>
       <div class="tafsir-body" id="tafsirBody"><div class="loading" style="padding:14px 0"><div class="spinner"></div>جاري التحميل…</div></div>
@@ -766,6 +897,7 @@ async function openVerse(surah, ayah, src) {
   `);
   $('#closeSheet').onclick = () => closeSheet();
   $('#playBtn').onclick = () => player.toggle(surah, ayah, S.reciter);
+  $('#shareImgBtn').onclick = () => shareVerseImage(surah, ayah, text);
   $('#copyBtn').onclick = async () => {
     const txt = `${text} (${surahName(surah)}: ${ayah})`;
     try { await navigator.clipboard.writeText(txt); toast('تم نسخ الآية'); } catch (e) { toast('تعذر النسخ'); }
@@ -1334,6 +1466,14 @@ function viewSettings() {
       </div>
     </div>
     <div class="settings-group">
+      <h3>الصوت المنزّل</h3>
+      <div class="card pad">
+        <div class="row between"><span class="small">سور منزّلة</span><b class="small" id="dlCount">—</b></div>
+        <div class="row between" style="margin-top:8px"><span class="small">مساحة مستخدمة</span><span class="small muted" id="dlSize">—</span></div>
+        <button class="btn block" id="btnClearAudio" style="margin-top:10px">مسح كل الصوت المنزّل</button>
+      </div>
+    </div>
+    <div class="settings-group">
       <h3>عن التطبيق</h3>
       <div class="card pad">
         <p class="small muted" style="margin:0 0 8px">نص القرآن بالرسم العثماني، والتلاوات والتفسير من مصادر معتمدة، والمواقيت بتتحسب على الجهاز.</p>
@@ -1363,6 +1503,24 @@ function viewSettings() {
   $('#selReciter').onchange = e => { S.reciter = e.target.value; store.set('reciter', S.reciter); toast('تم اختيار القارئ'); };
   $('#swAuto').onclick = e => { S.autoNext = !S.autoNext; store.set('autoNext', S.autoNext); e.currentTarget.classList.toggle('on', S.autoNext); };
   $('#btnOffline').onclick = downloadAll;
+  // الصوت المنزّل
+  (async () => {
+    const c = $('#dlCount'), sz = $('#dlSize');
+    const count = Object.keys(S.dlAudio || {}).length;
+    if (c) c.textContent = toAr(count) + ' سورة';
+    try {
+      const est = await navigator.storage.estimate();
+      if (sz && est && est.usage) sz.textContent = (est.usage / (1024 * 1024)).toFixed(1) + ' ميجا';
+    } catch (e) {}
+    const clr = $('#btnClearAudio');
+    if (clr) clr.onclick = () => {
+      if (!navigator.serviceWorker.controller) return toast('جرّب بعد ما التطبيق يحمّل');
+      navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_AUDIO' });
+      S.dlAudio = {}; store.set('dlAudio', S.dlAudio);
+      toast('تم مسح الصوت المنزّل');
+      setTimeout(() => { if ($('#dlCount')) $('#dlCount').textContent = '٠ سورة'; }, 800);
+    };
+  })();
   // حالة التحديث
   const setSwTxt = (t) => { const el = $('#swTxt'); if (el) el.textContent = t; };
   const swState = async () => {
