@@ -1,5 +1,10 @@
-/* Service worker — أوفلاين أولًا */
-const VER = 'qp-v6';
+/* Service worker — أوفلاين + تحديث صامت
+   ملاحظات مهمة:
+   - اسم الملف ثابت (sw.js) بدون hash، عشان المتصفح يقدر يلاقيه ويتحقق منه في أي وقت.
+   - VER هنا هو نسخة الكاش؛ بيتغير مع كل نشر عشان المتصفح يكتشف إن فيه تحديث.
+   - skipWaiting في الـinstall و clients.claim في الـactivate: النسخة الجديدة تاخد السيطرة فورًا.
+   - الصفحة نفسها بتعمل reload مرة واحدة بس لما الـcontroller يتغير (شوف js/app.js). */
+const VER = 'qp-v8';
 const CORE = [
   './',
   './index.html',
@@ -28,7 +33,8 @@ self.addEventListener('install', (e) => {
     await Promise.all(CORE.map(async (url) => {
       try { await cache.add(new Request(url, { cache: 'reload' })); } catch (err) {}
     }));
-    self.skipWaiting();
+    // النسخة الجديدة تاخد السيطرة بدل ما تستنى كل التابات تتقفل
+    await self.skipWaiting();
   })());
 });
 
@@ -40,6 +46,13 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
+// لو الصفحة طلبت التحديث صريح
+self.addEventListener('message', (e) => {
+  if (e.data === 'SKIP_WAITING' || (e.data && e.data.type === 'SKIP_WAITING')) {
+    self.skipWaiting();
+  }
+});
+
 function isAudio(url) { return /\.mp3(\?|$)/i.test(url); }
 
 self.addEventListener('fetch', (e) => {
@@ -47,16 +60,21 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // طلبات الصفحة: من الكاش أولًا (أوفلاين)، وتحديث في الخلفية
+  // طلبات الصفحة: من الشبكة الأول (عشان أي نشر جديد يظهر فورًا)، والكاش احتياطي أوفلاين.
   if (req.mode === 'navigate') {
     e.respondWith((async () => {
       const cache = await caches.open(VER);
-      const cached = await cache.match('./index.html');
       const network = fetch(req).then(r => {
-        if (r && r.ok) cache.put('./index.html', r.clone());
+        if (r && r.ok) cache.put('./index.html', r.clone()).catch(() => {});
         return r;
       }).catch(() => null);
-      return cached || (await network) || new Response('أوفلاين', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      const timeout = new Promise(res => setTimeout(() => res('timeout'), 4000));
+      const fresh = await Promise.race([network, timeout]);
+      if (fresh && fresh !== 'timeout' && fresh.ok) return fresh;
+      const cached = await cache.match('./index.html');
+      if (cached) return cached;
+      const late = await network;
+      return late || new Response('أوفلاين', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     })());
     return;
   }
@@ -78,7 +96,7 @@ self.addEventListener('fetch', (e) => {
     }
     if (cached) {
       if (!isAudio(url.href)) {
-        fetch(req).then(r => { if (r && r.ok) caches_.put(req, r.clone()); }).catch(() => {});
+        fetch(req).then(r => { if (r && r.ok) caches_.put(req, r.clone()).catch(() => {}); }).catch(() => {});
       }
       return cached;
     }

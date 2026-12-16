@@ -4,6 +4,9 @@
    ============================================================ */
 'use strict';
 
+/* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
+const APP_VERSION = '1.1.0';
+
 const RECITERS = [
   { id: 'alafasy',  name: 'مشاري العفاسي',        ed: 'ar.alafasy',           br: 128, qc: 'Alafasy/mp3',            base: 'https://everyayah.com/data/Alafasy_128kbps/' },
   { id: 'sudais',   name: 'عبد الرحمن السديس',    ed: 'ar.abdurrahmaansudais', br: 192, qc: 'Sudais/mp3',             base: 'https://everyayah.com/data/Abdurrahmaan_As-Sudais_192kbps/' },
@@ -1016,8 +1019,16 @@ function viewSettings() {
     <div class="settings-group">
       <h3>عن التطبيق</h3>
       <div class="card pad">
-        <p class="small muted" style="margin:0 0 8px">نص القرآن من Quran.com (رسم عثماني)، التفسير الميسر، التلاوات من EveryAyah، المواقيت تُحسب على الجهاز بمكتبة adhan.</p>
-        <p class="small muted" style="margin:0">الإصدار 1.0.0</p>
+        <p class="small muted" style="margin:0 0 8px">نص القرآن من Quran.com (رسم عثماني)، التفسير الميسر، التلاوات من Islamic Network وEveryAyah، المواقيت تُحسب على الجهاز بمكتبة adhan.</p>
+        <div class="row between" style="padding:9px 0;border-top:1px solid var(--border)">
+          <span class="small">الإصدار</span>
+          <b class="small" id="verTxt">${APP_VERSION}</b>
+        </div>
+        <div class="row between" style="padding:9px 0;border-top:1px solid var(--border)">
+          <span class="small">التحديث</span>
+          <span class="small muted" id="swTxt">جاري الفحص…</span>
+        </div>
+        <button class="btn block" id="btnCheckUpd" style="margin-top:10px">التحقق من وجود تحديث</button>
       </div>
     </div>`;
   document.querySelectorAll('#segTheme button').forEach(b => {
@@ -1035,6 +1046,27 @@ function viewSettings() {
   $('#selReciter').onchange = e => { S.reciter = e.target.value; store.set('reciter', S.reciter); toast('تم اختيار القارئ'); };
   $('#swAuto').onclick = e => { S.autoNext = !S.autoNext; store.set('autoNext', S.autoNext); e.currentTarget.classList.toggle('on', S.autoNext); };
   $('#btnOffline').onclick = downloadAll;
+  // حالة التحديث
+  const setSwTxt = (t) => { const el = $('#swTxt'); if (el) el.textContent = t; };
+  const swState = async () => {
+    if (!('serviceWorker' in navigator)) { setSwTxt('غير مدعوم في هذا المتصفح'); return null; }
+    let reg = null;
+    try { reg = await navigator.serviceWorker.getRegistration(); } catch (e) {}
+    if (!reg) { setSwTxt('أول تشغيل — جاري التجهيز'); return null; }
+    setSwTxt(reg.waiting || reg.installing ? 'في تحديث جديد بيتركّب…' : 'أنت على آخر إصدار');
+    return reg;
+  };
+  swState();
+  if ($('#btnCheckUpd')) $('#btnCheckUpd').onclick = async () => {
+    const reg = await swState();
+    if (!reg) return toast('التطبيق لسه بيسجّل نفسه، جرّب بعد لحظة');
+    setSwTxt('بيفحص…');
+    try { await reg.update(); } catch (e) {}
+    setTimeout(async () => {
+      if (reg.waiting || reg.installing) { setSwTxt('في تحديث جديد — جاري التحديث…'); }
+      else { setSwTxt('أنت على آخر إصدار'); toast('أنت على آخر إصدار (' + APP_VERSION + ')'); }
+    }, 1500);
+  };
   getJSON('data/verification-details.json').then(v => {
     const t = v.sources.tanzil, u = v.sources.unicode;
     const pct = (a, b) => (100 * a / b).toFixed(2).replace('.', '٫');
@@ -1105,8 +1137,28 @@ function boot() {
   document.addEventListener('touchstart', unlockAudioOnce, { once: true, passive: true });
   document.addEventListener('click', unlockAudioOnce, { once: true });
   route();
+  // تسجيل الـservice worker + تحديث صامت (بدون ما المستخدم يقفل ويفتح التطبيق)
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // أول تشغيل مفيش controller قبل كده، فمفيش داعي نعمل reload
+      if (reloading || !hadController) return;
+      // حماية من أي لوب: reload واحد بس كل 8 ثواني
+      let last = 0;
+      try { last = +(sessionStorage.getItem('swReloadAt') || 0); } catch (e) {}
+      if (Date.now() - last < 8000) return;
+      try { sessionStorage.setItem('swReloadAt', String(Date.now())); } catch (e) {}
+      reloading = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none', scope: './' }).then(reg => {
+      const check = () => { if (navigator.onLine) reg.update().catch(() => {}); };
+      setTimeout(check, 2500);
+      setInterval(check, 60 * 1000);            // فحص كل دقيقة طول ما التطبيق مفتوح
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+      window.addEventListener('focus', check);
+    }).catch(() => {});
   }
   window.addEventListener('online', () => toast('رجع الاتصال بالإنترنت'));
   window.addEventListener('offline', () => toast('بدون إنترنت — كل حاجة متاحة أوفلاين ما عدا الصوت الجديد'));
