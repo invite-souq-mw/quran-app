@@ -17,7 +17,11 @@ object UpdateManager {
 
     private const val TAG = "UpdateManager"
 
-    const val DEFAULT_VERSION_URL = "https://invite-souq-mw.github.io/quran-app/apk/version.json"
+    // المصدر الأساسي مستقل عن GitHub Pages، والاحتياطي على الموقع.
+    val VERSION_URLS = listOf(
+        "https://raw.githubusercontent.com/invite-souq-mw/quran-app/main/apk/version.json",
+        "https://invite-souq-mw.github.io/quran-app/apk/version.json"
+    )
     var overrideUrl: String? = null
 
     private val main = Handler(Looper.getMainLooper())
@@ -39,11 +43,24 @@ object UpdateManager {
     }
 
     private fun fetchSync(): Info {
-        val base = overrideUrl ?: DEFAULT_VERSION_URL
+        val sources = overrideUrl?.let { listOf(it) } ?: VERSION_URLS
+        var lastError: Exception? = null
+        for (base in sources) {
+            try {
+                return fetchFrom(base)
+            } catch (e: Exception) {
+                lastError = e
+                Log.w(TAG, "version source failed: " + base + " -> " + e.message)
+            }
+        }
+        throw lastError ?: IllegalStateException("no version source")
+    }
+
+    private fun fetchFrom(base: String): Info {
         val url = base + (if (base.contains("?")) "&" else "?") + "t=" + System.currentTimeMillis()
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15000
-            readTimeout = 20000
+            connectTimeout = 12000
+            readTimeout = 15000
             instanceFollowRedirects = true
             setRequestProperty("Cache-Control", "no-cache")
         }
