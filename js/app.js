@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '2.0.0';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -101,6 +101,7 @@ const S = {
   marks: store.get('marks', []),
   dlAudio: store.get('dlAudio', {}),
   notes: store.get('notes', {}),
+  showEn: store.get('showEn', true),
   wird: store.get('wird', { on: false, perDay: 4, days: {}, start: null }),
   last: store.get('last', null),
   tasbih: store.get('tasbih', { count: 0, total: 0, phrase: PHRASES[0], target: 33 }),
@@ -874,6 +875,7 @@ async function openVerse(surah, ayah, src) {
       <button class="btn ghost" id="closeSheet">إغلاق</button>
     </div>
     <div class="verse-box">${esc(text)} <span class="ayah-num">${toAr(ayah)}</span></div>
+    ${S.showEn ? `<div class="en-box" id="enBox" dir="ltr"><span class="loading" style="padding:0"><span class="spinner"></span></span></div>` : ''}
     <h3>اختر الشيخ واستمع</h3>
     <div class="reciter-list">
       ${RECITERS.map(r => `
@@ -907,6 +909,14 @@ async function openVerse(surah, ayah, src) {
   `);
   $('#closeSheet').onclick = () => closeSheet();
   $('#playBtn').onclick = () => player.toggle(surah, ayah, S.reciter);
+  if (S.showEn && $('#enBox')) {
+    getJSON('data/translation/' + pad3(surah) + '.json').then(tr => {
+      const a = tr.ayahs.find(x => x.n === ayah);
+      const box = $('#enBox');
+      if (!box) return;
+      box.innerHTML = a ? '<span class="en-label">Saheeh International</span><p>' + esc(a.t) + '</p>' : '';
+    }).catch(() => { const box = $('#enBox'); if (box) box.innerHTML = ''; });
+  }
   $('#saveNote').onclick = () => {
     const v = ($('#noteBox').value || '').trim();
     S.notes = S.notes || {};
@@ -1543,6 +1553,16 @@ function viewSettings() {
       </div>
     </div>
     <div class="settings-group">
+      <h3>الترجمة</h3>
+      <div class="card pad">
+        <div class="row between">
+          <span class="small">إظهار الترجمة الإنجليزية تحت الآية</span>
+          <button class="switch ${S.showEn ? 'on' : ''}" id="swEn"></button>
+        </div>
+        <p class="small muted" style="margin:8px 0 0">Saheeh International — محفوظة على الجهاز وتشتغل أوفلاين.</p>
+      </div>
+    </div>
+    <div class="settings-group">
       <h3>النسخة الاحتياطية</h3>
       <div class="card pad">
         <p class="small muted" style="margin:0 0 10px">ملف واحد فيه علاماتك وآخر موضع والورد والملاحظات والإعدادات. بيشتغل أوفلاين ومن غير حساب.</p>
@@ -1590,6 +1610,11 @@ function viewSettings() {
   $('#selReciter').onchange = e => { S.reciter = e.target.value; store.set('reciter', S.reciter); toast('تم اختيار القارئ'); };
   $('#swAuto').onclick = e => { S.autoNext = !S.autoNext; store.set('autoNext', S.autoNext); e.currentTarget.classList.toggle('on', S.autoNext); };
   $('#btnOffline').onclick = downloadAll;
+  if ($('#swEn')) $('#swEn').onclick = (e) => {
+    S.showEn = !S.showEn; store.set('showEn', S.showEn);
+    e.currentTarget.classList.toggle('on', S.showEn);
+    toast(S.showEn ? 'الترجمة ظاهرة' : 'الترجمة متخفية');
+  };
   // النسخة الاحتياطية
   if ($('#btnExport')) $('#btnExport').onclick = exportBackup;
   if ($('#importFile')) $('#importFile').onchange = (e) => {
