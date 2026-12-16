@@ -89,6 +89,7 @@ const S = {
   autoNext: store.get('autoNext', true),
   adhanOn: store.get('adhanOn', true),
   notifOn: store.get('notifOn', false),
+  mode: store.get('mode', 'pages'),
   tasbih: store.get('tasbih', { count: 0, total: 0, phrase: PHRASES[0], target: 33 }),
   adhkar: store.get('adhkar', {})
 };
@@ -159,6 +160,7 @@ const player = {
     return r.base + pad3(surah) + pad3(ayah) + '.mp3';
   },
   play(surah, ayah, reciterId) {
+    if (audioHub.adhanEl) { try { audioHub.adhanEl.pause(); audioHub.adhanEl.currentTime = 0; } catch (e) {} }
     const a = this.init();
     const rec = reciterId || S.reciter;
     const src = this.url(surah, ayah, rec);
@@ -194,7 +196,7 @@ const player = {
     document.querySelectorAll('.mushaf .v.playing').forEach(el => el.classList.remove('playing'));
     document.querySelectorAll('.reciter').forEach(el => el.classList.remove('on'));
     if (this.state.playing) {
-      const span = document.querySelector(`.mushaf .v[data-n="${this.state.ayah}"]`);
+      const span = document.querySelector(`.mushaf .v[data-s="${this.state.surah}"][data-n="${this.state.ayah}"]`);
       if (span) span.classList.add('playing');
       const rb = document.querySelector(`.reciter[data-r="${this.state.reciter}"]`);
       if (rb) rb.classList.add('on');
@@ -228,15 +230,40 @@ function renderMini() {
 let _surahNames = {};
 function surahName(n) { return _surahNames[n] || ('سورة ' + n); }
 
+/* ---------------- audio hub ---------------- */
+const audioHub = {
+  adhanEl: null,
+  stopAll() {
+    try { player.stop(); } catch (e) {}
+    if (this.adhanEl) { try { this.adhanEl.pause(); this.adhanEl.currentTime = 0; } catch (e) {} }
+    document.body.classList.remove('has-mini');
+  },
+  playAdhan() {
+    try { player.pause(); } catch (e) {}
+    if (!this.adhanEl) {
+      const a = new Audio('audio/adhan.mp3');
+      a.style.display = 'none';
+      a.id = 'adhanAudio';
+      document.body.appendChild(a);
+      this.adhanEl = a;
+    }
+    this.adhanEl.currentTime = 0;
+    return this.adhanEl.play();
+  }
+};
+
 /* ---------------- router ---------------- */
 function route() {
   const h = location.hash.replace(/^#\/?/, '') || 'mushaf';
   const [page, arg] = h.split('/');
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === page));
+  audioHub.stopAll();
+  document.onkeydown = null;
   closeSheet(true);
   window.scrollTo(0, 0);
   if (page === 'mushaf') return viewMushaf();
   if (page === 'surah') return viewSurah(+arg);
+  if (page === 'page') return viewPage(+arg);
   if (page === 'adhkar') return arg ? viewAdhkarCat(+arg) : viewAdhkar();
   if (page === 'tasbih') return viewTasbih();
   if (page === 'prayer') return viewPrayer();
@@ -257,19 +284,28 @@ async function viewMushaf() {
   }
   S.surahs.forEach(s => { _surahNames[s.n] = s.name.replace('سُورَةُ ', '').replace(/^سورة\s*/, ''); });
   const total = S.surahs.reduce((a, s) => a + s.count, 0);
+  if (S.mode === 'pages') { try { await loadPages(); } catch (e) {} }
   view().innerHTML = `
     <div class="search">
       <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <input id="surahSearch" type="search" placeholder="ابحث باسم السورة أو رقمها" autocomplete="off">
     </div>
     <div class="section-title"><h2>فهرس السور</h2><span>${toAr(S.surahs.length)} سورة • ${toAr(total)} آية</span></div>
-    <div class="surah-list" id="surahList"></div>`;
+    <div class="mode-seg">
+      <button data-m="pages" class="${S.mode === 'pages' ? 'on' : ''}">قراءة بصفحات (٦٠٤)</button>
+      <button data-m="scroll" class="${S.mode === 'scroll' ? 'on' : ''}">قراءة بالآيات</button>
+    </div>
+    <div class="surah-list" id="surahList"></div>
+    <div class="footer-credit">
+      <div>© ٢٠٢٦ محمد وليد — جميع الحقوق محفوظة</div>
+      <div>© 2026 Mohamed Waleed. All rights reserved.</div>
+    </div>`;
   const list = $('#surahList');
   const draw = (q) => {
     const qq = (q || '').trim();
     const items = S.surahs.filter(s => !qq || s.name.includes(qq) || s.en.toLowerCase().includes(qq.toLowerCase()) || String(s.n) === qq);
     list.innerHTML = items.length ? items.map(s => `
-      <a class="surah-item" href="#/surah/${s.n}">
+      <a class="surah-item" href="${S.mode === 'pages' ? '#/page/' + firstPageOf(s.n) : '#/surah/' + s.n}">
         <span class="surah-num">${toAr(s.n)}</span>
         <span class="surah-meta"><b>${esc(s.name.replace('سُورَةُ ', ''))}</b>
           <small>${s.type === 'Meccan' ? 'مكية' : 'مدنية'} • ${toAr(s.count)} آية</small></span>
@@ -278,6 +314,14 @@ async function viewMushaf() {
   };
   draw('');
   $('#surahSearch').addEventListener('input', e => draw(e.target.value));
+  document.querySelectorAll('.mode-seg button').forEach(b => {
+    b.onclick = () => {
+      S.mode = b.dataset.m;
+      store.set('mode', S.mode);
+      document.querySelectorAll('.mode-seg button').forEach(x => x.classList.toggle('on', x === b));
+      draw($('#surahSearch').value);
+    };
+  });
 }
 
 async function viewSurah(n) {
@@ -295,11 +339,12 @@ async function viewSurah(n) {
         <button id="fMinus" aria-label="تصغير الخط">−</button>
         <span class="val">${toAr(S.qsize)}</span>
         <button id="fPlus" aria-label="تكبير الخط">+</button>
+        <button id="modeBtn" aria-label="تبديل نظام القراءة" style="font-size:12px;width:auto;padding:0 8px">صفحات</button>
       </div>
     </div>
     ${n !== 1 && n !== 9 ? `<div class="basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>` : ''}
     <div class="mushaf" id="mushaf">${d.ayahs.map(a =>
-      `<span class="v" data-n="${a.n}">${a.t} <span class="ayah-num">${toAr(a.n)}</span></span> `
+      `<span class="v" data-s="${n}" data-n="${a.n}">${a.t} <span class="ayah-num">${toAr(a.n)}</span></span> `
     ).join('')}</div>
     <div class="row" style="gap:8px;margin-top:18px">
       <button class="btn grow" id="readAll">استماع للسورة كاملة</button>
@@ -310,6 +355,11 @@ async function viewSurah(n) {
     store.set('qsize', S.qsize);
     applyFont();
     const el = $('.fontctl .val'); if (el) el.textContent = toAr(S.qsize);
+  };
+  $('#modeBtn').onclick = () => {
+    S.mode = 'pages'; store.set('mode', S.mode);
+    const pg = firstPageOf(n);
+    location.hash = pg ? `#/page/${pg}` : '#/mushaf';
   };
   $('#fPlus').onclick = () => setSize(S.qsize + 2);
   $('#fMinus').onclick = () => setSize(S.qsize - 2);
@@ -322,6 +372,106 @@ async function viewSurah(n) {
     openVerse(n, +span.dataset.n, d);
   });
   if (player.state.playing && player.state.surah === n) player.syncUI();
+}
+
+
+/* ---------------- mushaf pages (604) ---------------- */
+let PAGES = null, PAGE_MAP = {}, SURAH_FIRST_PAGE = {};
+async function loadPages() {
+  if (PAGES) return PAGES;
+  PAGES = await getJSON('data/pages.json');
+  PAGES.forEach(pg => {
+    PAGE_MAP[pg.p] = pg;
+    pg.s.forEach(seg => { if (!SURAH_FIRST_PAGE[seg.s]) SURAH_FIRST_PAGE[seg.s] = pg.p; });
+  });
+  return PAGES;
+}
+function firstPageOf(n) { return SURAH_FIRST_PAGE[n] || 1; }
+
+async function viewPage(p) {
+  view().innerHTML = `<div class="loading"><div class="spinner"></div>جاري فتح الصفحة…</div>`;
+  try { await loadPages(); }
+  catch (e) { view().innerHTML = `<div class="empty">تعذر تحميل صفحات المصحف.</div>`; return; }
+  p = Math.max(1, Math.min(604, p || 1));
+  const page = PAGE_MAP[p];
+  if (!page) { viewMushaf(); return; }
+  const texts = {};
+  for (const seg of page.s) {
+    try { texts[seg.s] = await getJSON(surahFile(seg.s)); } catch (e) {}
+  }
+  let body = '';
+  for (const seg of page.s) {
+    const d = texts[seg.s];
+    if (!d) continue;
+    for (let a = seg.from; a <= seg.to; a++) {
+      if (a === 1 && seg.s !== 1 && seg.s !== 9) {
+        body += `<div class="basmala" style="font-size:calc(var(--qsize) * .8);margin:4px 0 8px">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>`;
+      }
+      const v = d.ayahs.find(x => x.n === a);
+      if (!v) continue;
+      body += `<span class="v" data-s="${seg.s}" data-n="${a}">${v.t} <span class="ayah-num">${toAr(a)}</span></span> `;
+    }
+  }
+  const names = page.s.map(seg => surahName(seg.s)).join(' • ');
+  const firstSurah = page.s[0].s;
+  view().innerHTML = `
+    <div class="reader-head">
+      <a class="icon-btn" href="#/mushaf" aria-label="رجوع">→</a>
+      <div class="name" style="font-family:var(--font-ui);font-size:14px">${esc(names)}</div>
+      <div class="fontctl">
+        <button id="fMinus" aria-label="تصغير الخط">−</button>
+        <span class="val">${toAr(S.qsize)}</span>
+        <button id="fPlus" aria-label="تكبير الخط">+</button>
+        <button id="modeBtn" aria-label="تبديل نظام القراءة" style="font-size:12px;width:auto;padding:0 8px">سكرول</button>
+      </div>
+    </div>
+    <div class="page-shell" id="pageShell">
+      <div class="page-head"><span>الجزء ${toAr(page.juz)}</span><span>${esc(names)}</span></div>
+      <div class="mushaf" id="mushaf">${body}</div>
+      <div class="page-foot"><span class="page-num">${toAr(p)}</span></div>
+    </div>
+    <div class="pager">
+      <button class="btn" id="prevPage" ${p <= 1 ? 'disabled' : ''}>‹ السابقة</button>
+      <div class="jump"><input id="jumpInput" type="number" min="1" max="604" inputmode="numeric" placeholder="${toAr(p)}"><button class="btn" id="jumpBtn">انتقال</button></div>
+      <button class="btn" id="nextPage" ${p >= 604 ? 'disabled' : ''}>التالية ›</button>
+    </div>
+    <p class="small muted" style="text-align:center;margin:10px 0 0">اضغط على أي آية للاستماع أو التفسير • اسحب يمين/شمال لتقليب الصفحة</p>`;
+
+  const setSize = (v) => {
+    S.qsize = Math.max(18, Math.min(48, v));
+    store.set('qsize', S.qsize);
+    applyFont();
+    const el = $('.fontctl .val'); if (el) el.textContent = toAr(S.qsize);
+  };
+  $('#fPlus').onclick = () => setSize(S.qsize + 2);
+  $('#fMinus').onclick = () => setSize(S.qsize - 2);
+  $('#modeBtn').onclick = () => { S.mode = 'scroll'; store.set('mode', S.mode); location.hash = `#/surah/${firstSurah}`; };
+  if (p > 1) $('#prevPage').onclick = () => { location.hash = `#/page/${p - 1}`; };
+  if (p < 604) $('#nextPage').onclick = () => { location.hash = `#/page/${p + 1}`; };
+  $('#jumpBtn').onclick = () => {
+    const v = parseInt($('#jumpInput').value, 10);
+    if (v >= 1 && v <= 604) location.hash = `#/page/${v}`;
+    else toast('رقم الصفحة من ١ إلى ٦٠٤');
+  };
+  $('#mushaf').addEventListener('click', (e) => {
+    const span = e.target.closest('.v');
+    if (!span) return;
+    openVerse(+span.dataset.s, +span.dataset.n, span.textContent.replace(/\s*[٠-٩]+\s*$/, '').trim());
+  });
+  const shell = $('#pageShell');
+  let sx = 0, sy = 0;
+  shell.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  shell.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
+    if (dx < 0 && p < 604) location.hash = `#/page/${p + 1}`;
+    if (dx > 0 && p > 1) location.hash = `#/page/${p - 1}`;
+  });
+  document.onkeydown = (e) => {
+    if (e.key === 'ArrowLeft' && p < 604) location.hash = `#/page/${p + 1}`;
+    if (e.key === 'ArrowRight' && p > 1) location.hash = `#/page/${p - 1}`;
+  };
+  if (player.state.playing) player.syncUI();
 }
 
 /* ---------------- verse sheet ---------------- */
@@ -341,19 +491,24 @@ function openSheet(html) {
   bd.onclick = () => closeSheet();
 }
 
-async function openVerse(surah, ayah, surahData) {
-  const d = surahData || await getJSON(surahFile(surah));
-  const v = d.ayahs.find(a => a.n === ayah);
-  if (!v) return;
+async function openVerse(surah, ayah, src) {
+  let text = typeof src === 'string' ? src : null;
+  if (!text) {
+    const d = (src && src.ayahs) ? src : await getJSON(surahFile(surah));
+    const v = d.ayahs.find(a => a.n === ayah);
+    if (!v) return;
+    text = v.t;
+  }
   document.querySelectorAll('.mushaf .v.sel').forEach(el => el.classList.remove('sel'));
-  const span = document.querySelector(`.mushaf .v[data-n="${ayah}"]`);
+  const span = document.querySelector(`.mushaf .v[data-s="${surah}"][data-n="${ayah}"]`) ||
+               document.querySelector(`.mushaf .v[data-n="${ayah}"]`);
   if (span) span.classList.add('sel');
   openSheet(`
     <div class="row between" style="margin-bottom:10px">
       <h3 style="margin:0">سورة ${esc(surahName(surah))} • الآية ${toAr(ayah)}</h3>
       <button class="btn ghost" id="closeSheet">إغلاق</button>
     </div>
-    <div class="verse-box">${v.t} <span class="ayah-num">${toAr(ayah)}</span></div>
+    <div class="verse-box">${esc(text)} <span class="ayah-num">${toAr(ayah)}</span></div>
     <h3>اختر الشيخ واستمع</h3>
     <div class="reciter-list">
       ${RECITERS.map(r => `
@@ -378,7 +533,7 @@ async function openVerse(surah, ayah, surahData) {
   $('#closeSheet').onclick = () => closeSheet();
   $('#playBtn').onclick = () => player.toggle(surah, ayah, S.reciter);
   $('#copyBtn').onclick = async () => {
-    const txt = `${v.t} (${surahName(surah)}: ${ayah})`;
+    const txt = `${text} (${surahName(surah)}: ${ayah})`;
     try { await navigator.clipboard.writeText(txt); toast('تم نسخ الآية'); } catch (e) { toast('تعذر النسخ'); }
   };
   document.querySelectorAll('.reciter .play').forEach(btn => {
@@ -677,8 +832,8 @@ function useGPS() {
 }
 
 function playAdhan() {
-  const a = new Audio('audio/adhan.mp3');
-  a.play().then(() => toast('الأذان شغال')).catch(() => toast('المتصفح منع التشغيل التلقائي، اضغط تاني'));
+  const p = audioHub.playAdhan();
+  if (p && p.then) p.then(() => toast('الأذان شغال')).catch(() => toast('المتصفح منع التشغيل التلقائي، اضغط تاني'));
 }
 
 async function askNotifications() {
@@ -887,7 +1042,8 @@ function boot() {
   window.addEventListener('online', () => toast('رجع الاتصال بالإنترنت'));
   window.addEventListener('offline', () => toast('بدون إنترنت — كل حاجة متاحة أوفلاين ما عدا الصوت الجديد'));
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) { if (location.hash.includes('prayer')) viewPrayer(); }
+    if (document.hidden) { audioHub.stopAll(); return; }
+    if (location.hash.includes('prayer')) viewPrayer();
   });
 }
 document.addEventListener('DOMContentLoaded', boot);

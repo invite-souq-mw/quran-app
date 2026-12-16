@@ -276,3 +276,17 @@ select{background:var(--surface-2);color:var(--text);border:1px solid var(--bord
 
 body.has-mini .view{padding-bottom:calc(var(--tab-h) + 96px + var(--safe-b))}
 body.has-mini .sheet-body{padding-bottom:calc(90px + var(--safe-b))}
+
+/* ===== mushaf pages ===== */
+.mode-seg{display:flex;gap:6px;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:4px;margin-bottom:12px}
+.mode-seg button{flex:1;padding:9px 6px;border-radius:9px;font-size:12.5px;color:var(--text-2)}
+.mode-seg button.on{background:var(--surface);color:var(--text);box-shadow:var(--shadow-1);font-weight:600}
+.page-shell{background:var(--surface);border:1px solid var(--border-2);border-radius:16px;padding:12px 14px 8px;box-shadow:var(--shadow-1);touch-action:pan-y}
+.page-head{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--border);padding-bottom:7px;margin-bottom:10px}
+.page-foot{display:flex;justify-content:center;margin-top:12px}
+.page-num{min-width:52px;height:26px;padding:0 12px;border-radius:99px;border:1px solid var(--gold-soft);background:var(--gold-soft);color:var(--gold);display:grid;place-items:center;font-size:12px;font-variant-numeric:tabular-nums}
+.pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
+.pager .btn{padding:9px 12px;font-size:13px}
+.jump{display:flex;align-items:center;gap:6px}
+.jump input{width:58px;background:var(--surface-2);border:1px solid var(--border-2);border-radius:10px;color:var(--text);padding:8px 6px;text-align:center;font-family:inherit;font-size:13px}
+.footer-credit{text-align:center;color:var(--muted);font-size:11.5px;line-height:1.9;padding:26px 6px 8px;border-top:1px solid var(--border);margin-top:18px}
