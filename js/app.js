@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '1.5.1';
+const APP_VERSION = '1.6.0';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -99,6 +99,7 @@ const S = {
   notifOn: store.get('notifOn', false),
   mode: store.get('mode', 'pages'),
   marks: store.get('marks', []),
+  wird: store.get('wird', { on: false, perDay: 4, days: {}, start: null }),
   last: store.get('last', null),
   tasbih: store.get('tasbih', { count: 0, total: 0, phrase: PHRASES[0], target: 33 }),
   adhkar: store.get('adhkar', {})
@@ -379,6 +380,7 @@ function route() {
   if (page === 'prayer') return viewPrayer();
   if (page === 'settings') return viewSettings();
   if (page === 'marks') return viewMarks();
+  if (page === 'wird') return viewWird();
   viewMushaf();
 }
 window.addEventListener('hashchange', route);
@@ -414,6 +416,7 @@ async function viewMushaf() {
       <button data-m="scroll" class="${S.mode === 'scroll' ? 'on' : ''}">قراءة بالآيات</button>
     </div>
     <a class="btn block marks-link" href="#/marks">★ العلامات (${toAr(S.marks.length)})</a>
+    <a class="btn block" href="#/wird" style="margin:-6px 0 12px">الورد اليومي والختمة</a>
     <div class="surah-list" id="surahList"></div>
     <div class="footer-credit">
       <div>© ٢٠٢٦ محمد وليد — جميع الحقوق محفوظة</div>
@@ -1132,6 +1135,59 @@ function scheduleAdhan() {
 }
 
 /* ---------------- settings ---------------- */
+
+/* ---------------- الورد اليومي / الختمة ---------------- */
+const TOTAL_PAGES = 604;
+function todayKey() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function wirdDaysDone() { return Object.keys(S.wird.days || {}).filter(k => S.wird.days[k]).length; }
+function wirdStartPage() {
+  const done = wirdDaysDone();
+  return Math.min(TOTAL_PAGES, 1 + done * S.wird.perDay);
+}
+function wirdSave() { store.set('wird', S.wird); }
+
+function viewWird() {
+  if (!S.wird.start) S.wird.start = todayKey();
+  const perDay = S.wird.perDay;
+  const totalDays = Math.ceil(TOTAL_PAGES / perDay);
+  const done = wirdDaysDone();
+  const todayDone = !!(S.wird.days || {})[todayKey()];
+  const from = wirdStartPage();
+  const to = Math.min(TOTAL_PAGES, from + perDay - 1);
+  const left = Math.max(0, totalDays - done);
+  const pct = Math.round((done * perDay) / TOTAL_PAGES * 100);
+  view().innerHTML = `
+    <div class="section-title"><h2>الورد اليومي</h2><span>${toAr(pct)}٪ من المصحف</span></div>
+    <div class="card pad" style="margin-bottom:12px">
+      <div class="row between"><span class="small">ورد النهاردة</span><b class="small">${todayDone ? 'خلص ✓' : 'صفحة ' + toAr(from) + ' ← ' + toAr(to)}</b></div>
+      <div class="progress" style="margin:10px 0 6px"><i style="width:${Math.min(100, Math.round(done / totalDays * 100))}%"></i></div>
+      <p class="small muted" style="margin:0">خلصت ${toAr(done)} يوم من ${toAr(totalDays)} • فاضل ${toAr(left)} يوم لختمة كاملة</p>
+    </div>
+    <div class="settings-group">
+      <h3>وردك في اليوم</h3>
+      <div class="seg" id="segPerDay">
+        ${[2, 4, 6, 8, 10, 20].map(v => `<button data-v="${v}" class="${v === perDay ? 'on' : ''}">${toAr(v)} صفحات</button>`).join('')}
+      </div>
+    </div>
+    <div class="row" style="gap:8px;margin:12px 0">
+      <a class="btn grow primary" href="#/page/${from}">افتح ورد النهاردة</a>
+      <button class="btn grow" id="btnDoneDay">${todayDone ? 'إلغاء خلاص النهاردة' : 'خلصت ورد النهاردة'}</button>
+    </div>
+    <p class="small muted" style="margin:0 0 12px">الورد بيتحسب على صفحات المصحف (٦٠٤ صفحة). كل ما تسجّل يوم، باقي الورد بيتقدّم لوحده.</p>
+    <a class="btn block" href="#/mushaf">رجوع لفهرس السور</a>`;
+  document.querySelectorAll('#segPerDay button').forEach(b => {
+    b.onclick = () => { S.wird.perDay = +b.dataset.v; wirdSave(); viewWird(); };
+  });
+  $('#btnDoneDay').onclick = () => {
+    S.wird.days = S.wird.days || {};
+    if (S.wird.days[todayKey()]) delete S.wird.days[todayKey()];
+    else S.wird.days[todayKey()] = true;
+    S.wird.on = true;
+    wirdSave();
+    toast(S.wird.days[todayKey()] ? 'تم تسجيل ورد النهاردة' : 'اتلغى تسجيل النهاردة');
+    viewWird();
+  };
+}
 
 function viewMarks() {
   const marks = S.marks.slice().sort((a, b) => a - b);
