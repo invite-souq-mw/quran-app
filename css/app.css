@@ -334,3 +334,7 @@ body.has-mini .sheet-body{padding-bottom:calc(90px + var(--safe-b))}
 
 /* ---- خط KFGQPC ---- */
 .mushaf.kfgqpc{font-family:'Uthmanic Hafs', var(--font-quran);line-height:2.15}
+
+/* ===== بانر التحديث ===== */
+.upd-banner{position:fixed;left:12px;right:12px;bottom:calc(66px + var(--safe-b));z-index:55;display:flex;align-items:center;gap:10px;justify-content:space-between;background:linear-gradient(180deg,#e3c684,#d8b46a);color:#1a1206;font-weight:600;font-size:14px;padding:10px 14px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.upd-banner button{background:#1a1206;color:#f4e3bb;border:0;border-radius:10px;padding:7px 14px;font-weight:700;font-size:13px}

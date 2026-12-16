@@ -152,3 +152,13 @@ adb shell cmd statusbar expand-notifications || true
 sleep 3
 shot shot-12-notification.png
 adb logcat -d | grep -i "UpdateManager" | tail -6 || true
+
+echo "=== 4) سيناريو المستخدم: نسخة قديمة 2.3.3 + version.json الحقيقي ==="
+curl -sL -o /tmp/old233.apk https://github.com/invite-souq-mw/quran-app/releases/download/v2.3.3/quran-adhkar.apk
+ls -l /tmp/old233.apk
+adb uninstall $PKG || true
+adb install /tmp/old233.apk
+adb shell am start -n $ACT
+sleep 14
+shot shot-16-update-dialog.png
+adb logcat -d | grep -i "UpdateManager" | tail -8 || true

@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '2.3.4';
+const APP_VERSION = '2.3.5';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -1965,11 +1965,38 @@ function boot() {
       window.addEventListener('focus', check);
     }).catch(() => {});
   }
+  setTimeout(() => checkUpdateBanner(true), 2000);
+  setInterval(() => checkUpdateBanner(), 5 * 60 * 1000);
   window.addEventListener('online', () => toast('رجع الاتصال بالإنترنت'));
   window.addEventListener('offline', () => toast('بدون إنترنت — كل حاجة متاحة أوفلاين ما عدا الصوت الجديد'));
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { audioHub.stopAll(); return; }
     if (location.hash.includes('prayer')) viewPrayer();
+    checkUpdateBanner();
   });
 }
+
+/* ---------------- بانر تحديث الأندرويد ---------------- */
+let _lastUpdCheck = 0;
+async function checkUpdateBanner(force) {
+  if (!(window.ANDROID_APP && ANDROID_APP.versionCode)) return;
+  const now = Date.now();
+  if (!force && now - _lastUpdCheck < 5 * 60 * 1000) return;
+  _lastUpdCheck = now;
+  try {
+    const r = await fetch('apk/version.json?t=' + now, { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    const old = document.getElementById('updBanner');
+    if (!(j.versionCode > ANDROID_APP.versionCode())) { if (old) old.remove(); return; }
+    if (old) return;
+    const el = document.createElement('div');
+    el.id = 'updBanner';
+    el.className = 'upd-banner';
+    el.innerHTML = '<span>تحديث جديد متاح (' + esc(j.versionName) + ')</span><button id="updGo">تحديث</button>';
+    document.body.appendChild(el);
+    document.getElementById('updGo').onclick = () => { try { ANDROID_APP.checkForUpdate(); } catch (e) {} };
+  } catch (e) {}
+}
+
 document.addEventListener('DOMContentLoaded', boot);

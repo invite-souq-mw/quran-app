@@ -99,7 +99,23 @@ class MainActivity : Activity() {
 
         val auto = intent?.getBooleanExtra("autoUpdate", false) ?: false
         val loud = intent?.getBooleanExtra("checkUpdate", false) ?: false
-        web.postDelayed({ checkForUpdate(silent = !loud, auto = auto) }, 3500)
+        web.postDelayed({ lastUpdateCheck = System.currentTimeMillis(); checkForUpdate(silent = !loud, auto = auto) }, 3500)
+    }
+
+    private var lastUpdateCheck = 0L
+    private val UPDATE_INTERVAL = 15 * 60 * 1000L
+
+    // فحص خفيف كل ما المستخدم يرجع للتطبيق، مش بس أول مرة يتفتح
+    private fun maybeCheckUpdate() {
+        val now = System.currentTimeMillis()
+        if (now - lastUpdateCheck < UPDATE_INTERVAL) return
+        lastUpdateCheck = now
+        checkForUpdate(silent = true)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (this::web.isInitialized) web.postDelayed({ maybeCheckUpdate() }, 1200)
     }
 
     private fun checkForUpdate(silent: Boolean = true, auto: Boolean = false) {
@@ -194,7 +210,8 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         intent?.getStringExtra("versionUrl")?.let { UpdateManager.overrideUrl = it }
         if (intent?.getBooleanExtra("checkUpdate", false) == true) checkForUpdate(silent = false)
-        if (intent?.getBooleanExtra("autoUpdate", false) == true) checkForUpdate(silent = true, auto = true)
+        else if (intent?.getBooleanExtra("autoUpdate", false) == true) checkForUpdate(silent = true, auto = true)
+        else maybeCheckUpdate()
     }
 
     override fun onDestroy() {
