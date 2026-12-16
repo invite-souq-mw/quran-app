@@ -114,6 +114,11 @@ if [ -n "$INST" ]; then
   sleep 35
 fi
 shot shot-11-after-install.png
+DONE_BTN=$(tap_text "DONE")
+[ -n "$DONE_BTN" ] && adb shell input tap $DONE_BTN
+sleep 2
+adb shell input keyevent KEYCODE_BACK || true
+sleep 2
 echo "--- version after self-update ---"
 adb shell dumpsys package $PKG | grep -i "versionCode" | head -2 || true
 
@@ -125,9 +130,9 @@ adb shell am force-stop $PKG
 adb shell am start -n $ACT --ez testAdhan true
 sleep 8
 echo "--- channels (sound per voice) ---"
-adb shell dumpsys notification --noredact 2>/dev/null | grep -A6 "adhan_adhan" | head -40 || true
+adb shell dumpsys notification --noredact 2>/dev/null | grep -i "NotificationChannel" -A8 | head -60 || true
 echo "--- posted notification ---"
-adb shell dumpsys notification --noredact 2>/dev/null | grep -i -B2 -A6 "حان وقت" | head -30 || true
+adb shell dumpsys notification --noredact 2>/dev/null | grep -i "io.github.invite_suq_mw" -A6 | head -40 || true
 adb shell cmd statusbar expand-notifications || true
 sleep 3
 shot shot-12-notification.png
