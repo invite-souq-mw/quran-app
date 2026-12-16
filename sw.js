@@ -1,5 +1,5 @@
 /* Service worker — أوفلاين أولًا */
-const VER = 'qp-v3';
+const VER = 'qp-v4';
 const CORE = [
   './',
   './index.html',
@@ -10,7 +10,7 @@ const CORE = [
   './manifest.webmanifest',
   './data/surahs.json',
   './data/adhkar.json',
-  './data/verification.json',
+  './data/verification-details.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',

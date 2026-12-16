@@ -241,6 +241,7 @@ function route() {
   if (page === 'tasbih') return viewTasbih();
   if (page === 'prayer') return viewPrayer();
   if (page === 'settings') return viewSettings();
+  if (page === 'verify') return viewVerify();
   viewMushaf();
 }
 window.addEventListener('hashchange', route);
@@ -722,6 +723,49 @@ function scheduleAdhan() {
 }
 
 /* ---------------- settings ---------------- */
+
+async function viewVerify() {
+  view().innerHTML = `<div class="loading"><div class="spinner"></div>جاري تحميل نتيجة الفحص…</div>`;
+  let d;
+  try { d = await getJSON('data/verification-details.json'); }
+  catch (e) { view().innerHTML = `<div class="empty">تعذر تحميل نتيجة الفحص.</div>`; return; }
+  const s = d.sources;
+  const pct = (a, b) => (100 * a / b).toFixed(2).replace('.', '٫');
+  view().innerHTML = `
+    <div class="reader-head">
+      <a class="icon-btn" href="#/settings" aria-label="رجوع">→</a>
+      <div class="name" style="font-family:var(--font-ui);font-size:15px">فحص نص القرآن</div>
+      <span class="chip gold">${toAr(6236)} آية</span>
+    </div>
+    <div class="card pad" style="margin-bottom:12px">
+      <p class="small" style="margin:0 0 8px">النص المعروض من <b>${esc(d.primary.label)}</b> كما يرجعه الـAPI بدون أي تعديل أو كتابة يدوية.</p>
+      <p class="small muted" style="margin:0">${esc(d.method)}</p>
+    </div>
+    <div class="card pad" style="margin-bottom:12px">
+      <h3 style="font-size:14px;margin-bottom:8px">النتيجة مقابل مصدرين مستقلين</h3>
+      ${Object.entries(s).map(([k, v]) => `
+        <div style="padding:10px 0;border-top:1px solid var(--border)">
+          <div class="row between"><b class="small">${esc(v.label)}</b><span class="chip accent">${toAr(pct(v.same_letters, v.verses))}٪</span></div>
+          <div class="small muted">تطابق تام في الحروف: ${toAr(v.same_letters)} من ${toAr(v.verses)} آية • فروق كلمات: ${toAr(v.word_diffs)}</div>
+        </div>`).join('')}
+    </div>
+    <div class="card pad" style="margin-bottom:12px">
+      <h3 style="font-size:14px;margin-bottom:6px">الآيات اللي فيها أي فرق مع المصدر الثاني (Tanzil)</h3>
+      ${d.substantive.length ? d.substantive.map(x => `
+        <div style="padding:10px 0;border-top:1px solid var(--border)">
+          <div class="row between"><b class="small">${esc(x.ref)}</b><span class="chip">${esc(x.reason.slice(0, 28))}…</span></div>
+          <div class="verse-box" style="font-size:19px;margin:8px 0 6px">${esc(x.primary)}</div>
+          <div class="verse-box" style="font-size:19px;margin:0 0 6px;opacity:.75">${esc(x.check)}</div>
+          <p class="small muted" style="margin:0">${esc(x.reason)}</p>
+        </div>`).join('') : '<p class="small muted">لا توجد فروق.</p>'}
+    </div>
+    <div class="card pad" style="margin-bottom:12px">
+      <h3 style="font-size:14px;margin-bottom:6px">فروق فصل ووصل الكلمات</h3>
+      ${d.spacing.map(x => `<p class="small muted" style="margin:0 0 6px"><b style="color:var(--text)">${esc(x.ref)}</b> — ${esc(x.note)}</p>`).join('')}
+    </div>
+    <div class="note">الملف الكامل بكل آية فيها فرق (${toAr(4832)} سطرًا: تشكيل/رسم/همزة) موجود في الريبو باسم data/verification-differences.csv، وقائمة فروق الكلمات في data/verification-word-diffs.csv.</div>`;
+}
+
 function viewSettings() {
   view().innerHTML = `
     <div class="section-title"><h2>الإعدادات</h2><span>الكل محفوظ على جهازك</span></div>
@@ -786,13 +830,15 @@ function viewSettings() {
   $('#selReciter').onchange = e => { S.reciter = e.target.value; store.set('reciter', S.reciter); toast('تم اختيار القارئ'); };
   $('#swAuto').onclick = e => { S.autoNext = !S.autoNext; store.set('autoNext', S.autoNext); e.currentTarget.classList.toggle('on', S.autoNext); };
   $('#btnOffline').onclick = downloadAll;
-  getJSON('data/verification.json').then(v => {
+  getJSON('data/verification-details.json').then(v => {
+    const t = v.sources.tanzil, u = v.sources.unicode;
+    const pct = (a, b) => (100 * a / b).toFixed(2).replace('.', '٫');
     $('#verBox').innerHTML = `
-      <p class="small" style="margin:0 0 6px">تمت مقارنة <b>${toAr(v.verses_compared)}</b> آية بين مصدرين مختلفين:</p>
-      <p class="small muted" style="margin:0 0 4px">• تطابق الكلمات: <b>${toAr(v.word_match_pct)}٪</b></p>
-      <p class="small muted" style="margin:0 0 4px">• تطابق الآيات بعد تجاهل التشكيل: <b>${toAr(v.verses_identical_after_removing_diacritics_pct)}٪</b></p>
-      <p class="small muted" style="margin:0">• تشابه الحروف: <b>${toAr(v.avg_char_similarity_pct)}٪</b></p>
-      <p class="small muted" style="margin:6px 0 0">النص المعروض من ${esc(v.primary_source)} بدون أي تعديل، والمقارنة مع ${esc(v.check_source)}.</p>`;
+      <p class="small" style="margin:0 0 6px">تمت مقارنة <b>${toAr(6236)}</b> آية مع مصدرين مستقلين:</p>
+      <p class="small muted" style="margin:0 0 4px">• Tanzil: تطابق الحروف <b>${toAr(pct(t.same_letters, t.verses))}٪</b></p>
+      <p class="small muted" style="margin:0 0 4px">• Khaled Hosny: تطابق الحروف <b>${toAr(pct(u.same_letters, u.verses))}٪</b></p>
+      <p class="small muted" style="margin:0 0 8px">فروق الكلمات: <b>${toAr(t.word_diffs)}</b> آية فقط، وكلها فرق رسم حرف.</p>
+      <a class="btn block" href="#/verify">تفاصيل الفحص كاملة</a>`;
   }).catch(() => {});
 }
 

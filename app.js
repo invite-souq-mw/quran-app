@@ -1,0 +1,893 @@
+/* ============================================================
+   قرآن وأذكار — تطبيق ويب أوفلاين (PWA)
+   البيانات كلها من ملفات JSON محلية + مكتبة adhan لحساب المواقيت
+   ============================================================ */
+'use strict';
+
+const RECITERS = [
+  { id: 'alafasy',  name: 'مشاري العفاسي',        base: 'https://everyayah.com/data/Alafasy_128kbps/' },
+  { id: 'sudais',   name: 'عبد الرحمن السديس',    base: 'https://everyayah.com/data/Abdurrahmaan_As-Sudais_192kbps/' },
+  { id: 'minshawi', name: 'محمد صديق المنشاوي',   base: 'https://everyayah.com/data/Minshawy_Murattal_128kbps/' },
+  { id: 'husary',   name: 'محمود خليل الحصري',    base: 'https://everyayah.com/data/Husary_128kbps/' },
+  { id: 'muaiqly',  name: 'ماهر المعيقلي',        base: 'https://everyayah.com/data/MaherAlMuaiqly128kbps/' },
+  { id: 'basit',    name: 'عبد الباسط عبد الصمد', base: 'https://everyayah.com/data/Abdul_Basit_Murattal_192kbps/' }
+];
+
+const METHODS = [
+  { id: 'Egyptian',            name: 'الهيئة المصرية العامة للمساحة' },
+  { id: 'UmmAlQura',           name: 'أم القرى (مكة المكرمة)' },
+  { id: 'MuslimWorldLeague',   name: 'رابطة العالم الإسلامي' },
+  { id: 'Karachi',             name: 'جامعة العلوم الإسلامية بكراتشي' },
+  { id: 'NorthAmerica',        name: 'ISNA (أمريكا الشمالية)' },
+  { id: 'Dubai',               name: 'دبي' },
+  { id: 'Kuwait',              name: 'الكويت' },
+  { id: 'Qatar',               name: 'قطر' },
+  { id: 'Singapore',           name: 'سنغافورة' },
+  { id: 'Turkey',              name: 'تركيا (ديانت)' },
+  { id: 'Tehran',              name: 'طهران' },
+  { id: 'MoonsightingCommittee', name: 'لجنة رؤية الهلال' }
+];
+
+const CITIES = [
+  { name: 'القاهرة',   lat: 30.0444, lon: 31.2357 },
+  { name: 'الجيزة',    lat: 30.0131, lon: 31.2089 },
+  { name: 'الإسكندرية', lat: 31.2001, lon: 29.9187 },
+  { name: 'المنصورة',  lat: 31.0409, lon: 31.3785 },
+  { name: 'أسيوط',     lat: 27.1809, lon: 31.1837 },
+  { name: 'أسوان',     lat: 24.0889, lon: 32.8998 },
+  { name: 'طنطا',      lat: 30.7865, lon: 31.0004 },
+  { name: 'بورسعيد',   lat: 31.2653, lon: 32.3019 },
+  { name: 'الأقصر',    lat: 25.6872, lon: 32.6396 },
+  { name: 'شرم الشيخ', lat: 27.9158, lon: 34.3300 },
+  { name: 'الرياض',    lat: 24.7136, lon: 46.6753 },
+  { name: 'جدة',       lat: 21.4858, lon: 39.1925 },
+  { name: 'مكة المكرمة', lat: 21.3891, lon: 39.8579 },
+  { name: 'المدينة المنورة', lat: 24.5247, lon: 39.5692 },
+  { name: 'دبي',       lat: 25.2048, lon: 55.2708 },
+  { name: 'الدوحة',    lat: 25.2854, lon: 51.5310 },
+  { name: 'الكويت',    lat: 29.3759, lon: 47.9774 },
+  { name: 'عمّان',     lat: 31.9539, lon: 35.9106 },
+  { name: 'بيروت',     lat: 33.8938, lon: 35.5018 },
+  { name: 'بغداد',     lat: 33.3152, lon: 44.3661 },
+  { name: 'الخرطوم',   lat: 15.5007, lon: 32.5599 },
+  { name: 'الدار البيضاء', lat: 33.5731, lon: -7.5898 },
+  { name: 'الجزائر',   lat: 36.7538, lon: 3.0588 },
+  { name: 'تونس',      lat: 36.8065, lon: 10.1815 },
+  { name: 'إستانبول',  lat: 41.0082, lon: 28.9784 },
+  { name: 'لندن',      lat: 51.5072, lon: -0.1276 },
+  { name: 'باريس',     lat: 48.8566, lon: 2.3522 },
+  { name: 'برلين',     lat: 52.5200, lon: 13.4050 },
+  { name: 'نيويورك',   lat: 40.7128, lon: -74.0060 },
+  { name: 'تورونتو',   lat: 43.6532, lon: -79.3832 }
+];
+
+const PRAYERS = [
+  { key: 'fajr',    name: 'الفجر' },
+  { key: 'sunrise', name: 'الشروق' },
+  { key: 'dhuhr',   name: 'الظهر' },
+  { key: 'asr',     name: 'العصر' },
+  { key: 'maghrib', name: 'المغرب' },
+  { key: 'isha',    name: 'العشاء' }
+];
+
+const PHRASES = ['سبحان الله', 'الحمد لله', 'الله أكبر', 'لا إله إلا الله', 'أستغفر الله', 'لا حول ولا قوة إلا بالله'];
+
+/* ---------------- storage ---------------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('qp.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('qp.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+const S = {
+  surahs: null,
+  theme: store.get('theme', 'dark'),
+  qsize: store.get('qsize', 28),
+  reciter: store.get('reciter', 'alafasy'),
+  method: store.get('method', 'Egyptian'),
+  city: store.get('city', 'القاهرة'),
+  coords: store.get('coords', { lat: 30.0444, lon: 31.2357, label: 'القاهرة' }),
+  autoNext: store.get('autoNext', true),
+  adhanOn: store.get('adhanOn', true),
+  notifOn: store.get('notifOn', false),
+  tasbih: store.get('tasbih', { count: 0, total: 0, phrase: PHRASES[0], target: 33 }),
+  adhkar: store.get('adhkar', {})
+};
+
+/* ---------------- helpers ---------------- */
+const $ = (sel, root) => (root || document).querySelector(sel);
+const view = () => $('#view');
+const AR = '٠١٢٣٤٥٦٧٨٩';
+const toAr = n => String(n).replace(/[0-9]/g, d => AR[+d]);
+const pad3 = n => String(n).padStart(3, '0');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function toast(msg, ms) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.hidden = true; }, ms || 2200);
+}
+
+function applyTheme() {
+  document.documentElement.setAttribute('data-theme', S.theme);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', S.theme === 'dark' ? '#0b1a26' : '#f6f7f2');
+}
+function applyFont() { document.documentElement.style.setProperty('--qsize', S.qsize + 'px'); }
+
+/* ---------------- data ---------------- */
+const dataCache = {};
+async function getJSON(path) {
+  if (dataCache[path]) return dataCache[path];
+  const res = await fetch(path, { cache: 'force-cache' });
+  if (!res.ok) throw new Error('تعذر تحميل البيانات');
+  const j = await res.json();
+  dataCache[path] = j;
+  return j;
+}
+const surahFile = n => `data/surah/${pad3(n)}.json`;
+const tafsirFile = n => `data/tafsir/${pad3(n)}.json`;
+
+/* ---------------- audio ---------------- */
+const player = {
+  el: null,
+  state: { surah: 0, ayah: 0, reciter: S.reciter, playing: false },
+  init() {
+    if (this.el) return this.el;
+    const a = new Audio();
+    a.preload = 'none';
+    a.addEventListener('ended', () => {
+      if (S.autoNext) this.playNext();
+      else this.stop();
+    });
+    a.addEventListener('play', () => { this.state.playing = true; this.syncUI(); });
+    a.addEventListener('pause', () => { this.state.playing = false; this.syncUI(); });
+    a.addEventListener('error', () => {
+      this.state.playing = false;
+      this.syncUI();
+      toast('الصوت محتاج إنترنت أول مرة. بعد كده بيشتغل أوفلاين.');
+    });
+    a.style.display = 'none';
+    a.id = 'qaudio';
+    document.body.appendChild(a);
+    this.el = a;
+    return a;
+  },
+  url(surah, ayah, reciterId) {
+    const r = RECITERS.find(x => x.id === reciterId) || RECITERS[0];
+    return r.base + pad3(surah) + pad3(ayah) + '.mp3';
+  },
+  play(surah, ayah, reciterId) {
+    const a = this.init();
+    const rec = reciterId || S.reciter;
+    const src = this.url(surah, ayah, rec);
+    this.state.surah = surah;
+    this.state.ayah = ayah;
+    this.state.reciter = rec;
+    if (a.src !== src) a.src = src;
+    const p = a.play();
+    if (p && p.catch) p.catch(() => {
+      toast('محتاج ضغطة تانية لتشغيل الصوت');
+    });
+    this.syncUI();
+  },
+  toggle(surah, ayah, reciterId) {
+    const a = this.init();
+    const same = this.state.surah === surah && this.state.ayah === ayah &&
+      this.state.reciter === (reciterId || S.reciter) && !a.paused;
+    if (same) this.pause(); else this.play(surah, ayah, reciterId);
+  },
+  pause() { if (this.el) this.el.pause(); },
+  stop() { if (this.el) { this.el.pause(); this.el.currentTime = 0; } this.state.playing = false; this.syncUI(); },
+  async playNext() {
+    const { surah, ayah } = this.state;
+    if (!surah) return;
+    try {
+      const d = await getJSON(surahFile(surah));
+      const next = d.ayahs.find(a => a.n === ayah + 1);
+      if (next) { this.play(surah, next.n, this.state.reciter); markPlaying(next.n); }
+      else this.stop();
+    } catch (e) { this.stop(); }
+  },
+  syncUI() {
+    document.querySelectorAll('.mushaf .v.playing').forEach(el => el.classList.remove('playing'));
+    document.querySelectorAll('.reciter').forEach(el => el.classList.remove('on'));
+    if (this.state.playing) {
+      const span = document.querySelector(`.mushaf .v[data-n="${this.state.ayah}"]`);
+      if (span) span.classList.add('playing');
+      const rb = document.querySelector(`.reciter[data-r="${this.state.reciter}"]`);
+      if (rb) rb.classList.add('on');
+    }
+    const btn = document.querySelector('#playBtn');
+    if (btn) {
+      const on = this.state.playing && this.state.surah === (btn.dataset.s || 0) * 1;
+      btn.textContent = on ? 'إيقاف مؤقت' : 'استماع';
+    }
+    renderMini();
+  }
+};
+function markPlaying() {}
+
+function renderMini() {
+  const old = $('#mini');
+  if (old) old.remove();
+  if (!player.state.playing) { document.body.classList.remove('has-mini'); return; }
+  document.body.classList.add('has-mini');
+  const st = player.state;
+  const r = RECITERS.find(x => x.id === st.reciter);
+  const bar = document.createElement('div');
+  bar.id = 'mini';
+  bar.className = 'miniplayer';
+  bar.innerHTML = `<div class="grow"><b>سورة ${esc(surahName(st.surah))} • آية ${toAr(st.ayah)}</b>
+    <small>${esc(r ? r.name : '')}</small></div>
+    <button class="icon-btn" id="miniStop" aria-label="إيقاف">✕</button>`;
+  document.body.appendChild(bar);
+  $('#miniStop').onclick = () => player.stop();
+}
+let _surahNames = {};
+function surahName(n) { return _surahNames[n] || ('سورة ' + n); }
+
+/* ---------------- router ---------------- */
+function route() {
+  const h = location.hash.replace(/^#\/?/, '') || 'mushaf';
+  const [page, arg] = h.split('/');
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === page));
+  closeSheet(true);
+  window.scrollTo(0, 0);
+  if (page === 'mushaf') return viewMushaf();
+  if (page === 'surah') return viewSurah(+arg);
+  if (page === 'adhkar') return arg ? viewAdhkarCat(+arg) : viewAdhkar();
+  if (page === 'tasbih') return viewTasbih();
+  if (page === 'prayer') return viewPrayer();
+  if (page === 'settings') return viewSettings();
+  if (page === 'verify') return viewVerify();
+  viewMushaf();
+}
+window.addEventListener('hashchange', route);
+
+/* ---------------- mushaf ---------------- */
+async function viewMushaf() {
+  view().innerHTML = `<div class="loading"><div class="spinner"></div>جاري تحميل المصحف…</div>`;
+  try {
+    S.surahs = S.surahs || await getJSON('data/surahs.json');
+  } catch (e) {
+    view().innerHTML = `<div class="empty">تعذر تحميل بيانات المصحف. تأكد من الاتصال بالإنترنت أول مرة.</div>`;
+    return;
+  }
+  S.surahs.forEach(s => { _surahNames[s.n] = s.name.replace('سُورَةُ ', '').replace(/^سورة\s*/, ''); });
+  const total = S.surahs.reduce((a, s) => a + s.count, 0);
+  view().innerHTML = `
+    <div class="search">
+      <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input id="surahSearch" type="search" placeholder="ابحث باسم السورة أو رقمها" autocomplete="off">
+    </div>
+    <div class="section-title"><h2>فهرس السور</h2><span>${toAr(S.surahs.length)} سورة • ${toAr(total)} آية</span></div>
+    <div class="surah-list" id="surahList"></div>`;
+  const list = $('#surahList');
+  const draw = (q) => {
+    const qq = (q || '').trim();
+    const items = S.surahs.filter(s => !qq || s.name.includes(qq) || s.en.toLowerCase().includes(qq.toLowerCase()) || String(s.n) === qq);
+    list.innerHTML = items.length ? items.map(s => `
+      <a class="surah-item" href="#/surah/${s.n}">
+        <span class="surah-num">${toAr(s.n)}</span>
+        <span class="surah-meta"><b>${esc(s.name.replace('سُورَةُ ', ''))}</b>
+          <small>${s.type === 'Meccan' ? 'مكية' : 'مدنية'} • ${toAr(s.count)} آية</small></span>
+        <span class="chip ${s.type === 'Meccan' ? 'gold' : 'accent'}">${s.type === 'Meccan' ? 'مكية' : 'مدنية'}</span>
+      </a>`).join('') : `<div class="empty">لا توجد نتائج</div>`;
+  };
+  draw('');
+  $('#surahSearch').addEventListener('input', e => draw(e.target.value));
+}
+
+async function viewSurah(n) {
+  if (!n) return viewMushaf();
+  view().innerHTML = `<div class="loading"><div class="spinner"></div>جاري فتح السورة…</div>`;
+  let d;
+  try { d = await getJSON(surahFile(n)); }
+  catch (e) { view().innerHTML = `<div class="empty">تعذر تحميل السورة.</div>`; return; }
+  const name = surahName(n);
+  view().innerHTML = `
+    <div class="reader-head">
+      <a class="icon-btn" href="#/mushaf" aria-label="رجوع">→</a>
+      <div class="name">${esc(name)}</div>
+      <div class="fontctl">
+        <button id="fMinus" aria-label="تصغير الخط">−</button>
+        <span class="val">${toAr(S.qsize)}</span>
+        <button id="fPlus" aria-label="تكبير الخط">+</button>
+      </div>
+    </div>
+    ${n !== 1 && n !== 9 ? `<div class="basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>` : ''}
+    <div class="mushaf" id="mushaf">${d.ayahs.map(a =>
+      `<span class="v" data-n="${a.n}">${a.t} <span class="ayah-num">${toAr(a.n)}</span></span> `
+    ).join('')}</div>
+    <div class="row" style="gap:8px;margin-top:18px">
+      <button class="btn grow" id="readAll">استماع للسورة كاملة</button>
+      <button class="btn grow" id="nextSurah">السورة التالية ←</button>
+    </div>`;
+  const setSize = (v) => {
+    S.qsize = Math.max(18, Math.min(48, v));
+    store.set('qsize', S.qsize);
+    applyFont();
+    const el = $('.fontctl .val'); if (el) el.textContent = toAr(S.qsize);
+  };
+  $('#fPlus').onclick = () => setSize(S.qsize + 2);
+  $('#fMinus').onclick = () => setSize(S.qsize - 2);
+  $('#readAll').onclick = () => player.play(n, 1, S.reciter);
+  if (n < 114) $('#nextSurah').onclick = () => { location.hash = `#/surah/${n + 1}`; };
+  else $('#nextSurah').style.display = 'none';
+  $('#mushaf').addEventListener('click', (e) => {
+    const span = e.target.closest('.v');
+    if (!span) return;
+    openVerse(n, +span.dataset.n, d);
+  });
+  if (player.state.playing && player.state.surah === n) player.syncUI();
+}
+
+/* ---------------- verse sheet ---------------- */
+function closeSheet(silent) {
+  const sheet = $('#sheet'), bd = $('#backdrop');
+  if (!sheet || sheet.hidden) return;
+  sheet.hidden = true; bd.hidden = true;
+  document.body.style.overflow = '';
+  document.querySelectorAll('.mushaf .v.sel').forEach(el => el.classList.remove('sel'));
+}
+function openSheet(html) {
+  const sheet = $('#sheet'), bd = $('#backdrop');
+  sheet.innerHTML = `<div class="sheet-grab"></div><div class="sheet-body">${html}</div>`;
+  sheet.hidden = false; bd.hidden = false;
+  document.body.style.overflow = 'hidden';
+  const sb = sheet.querySelector('.sheet-body'); if (sb) sb.scrollTop = 0;
+  bd.onclick = () => closeSheet();
+}
+
+async function openVerse(surah, ayah, surahData) {
+  const d = surahData || await getJSON(surahFile(surah));
+  const v = d.ayahs.find(a => a.n === ayah);
+  if (!v) return;
+  document.querySelectorAll('.mushaf .v.sel').forEach(el => el.classList.remove('sel'));
+  const span = document.querySelector(`.mushaf .v[data-n="${ayah}"]`);
+  if (span) span.classList.add('sel');
+  openSheet(`
+    <div class="row between" style="margin-bottom:10px">
+      <h3 style="margin:0">سورة ${esc(surahName(surah))} • الآية ${toAr(ayah)}</h3>
+      <button class="btn ghost" id="closeSheet">إغلاق</button>
+    </div>
+    <div class="verse-box">${v.t} <span class="ayah-num">${toAr(ayah)}</span></div>
+    <h3>اختر الشيخ واستمع</h3>
+    <div class="reciter-list">
+      ${RECITERS.map(r => `
+        <div class="reciter ${player.state.reciter === r.id && player.state.playing && player.state.surah === surah && player.state.ayah === ayah ? 'on' : ''}" data-r="${r.id}">
+          <span class="dot"></span>
+          <b>${esc(r.name)}</b>
+          <button class="play" data-play="${r.id}" aria-label="تشغيل">
+            <svg viewBox="0 0 24 24" width="16" height="16"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor"/></svg>
+          </button>
+        </div>`).join('')}
+    </div>
+    <div class="row" style="gap:8px;margin-bottom:14px">
+      <button class="btn primary grow" id="playBtn" data-s="${surah}">${player.state.playing && player.state.surah === surah && player.state.ayah === ayah ? 'إيقاف مؤقت' : 'استماع'}</button>
+      <button class="btn grow" id="copyBtn">نسخ الآية</button>
+    </div>
+    <div class="tafsir" id="tafsirBox">
+      <div class="tafsir-head"><span>التفسير الميسر</span><span class="chip" id="tafsirToggle">عرض</span></div>
+      <div class="tafsir-body" id="tafsirBody"><div class="loading" style="padding:14px 0"><div class="spinner"></div>جاري التحميل…</div></div>
+    </div>
+    <p class="small muted" style="margin:6px 2px 0">الصوت ينزل أول مرة وبيتخزن، بعد كده يشتغل بدون إنترنت.</p>
+  `);
+  $('#closeSheet').onclick = () => closeSheet();
+  $('#playBtn').onclick = () => player.toggle(surah, ayah, S.reciter);
+  $('#copyBtn').onclick = async () => {
+    const txt = `${v.t} (${surahName(surah)}: ${ayah})`;
+    try { await navigator.clipboard.writeText(txt); toast('تم نسخ الآية'); } catch (e) { toast('تعذر النسخ'); }
+  };
+  document.querySelectorAll('.reciter .play').forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const rid = btn.dataset.play;
+      S.reciter = rid; store.set('reciter', rid);
+      player.toggle(surah, ayah, rid);
+    };
+  });
+  document.querySelectorAll('.reciter').forEach(row => {
+    row.onclick = () => {
+      const rid = row.dataset.r;
+      S.reciter = rid; store.set('reciter', rid);
+      player.play(surah, ayah, rid);
+    };
+  });
+  const tb = $('#tafsirBox');
+  $('#tafsirToggle').onclick = async () => {
+    tb.classList.toggle('open');
+    $('#tafsirToggle').textContent = tb.classList.contains('open') ? 'إخفاء' : 'عرض';
+    if (!tb.classList.contains('open') || tb.dataset.loaded) return;
+    try {
+      const t = await getJSON(tafsirFile(surah));
+      const item = t.ayahs.find(a => a.n === ayah);
+      $('#tafsirBody').innerHTML = item && item.f
+        ? `<p style="margin:0">${esc(item.f)}</p>`
+        : `<p class="muted" style="margin:0">لا يوجد تفسير لهذه الآية في المصدر.</p>`;
+      tb.dataset.loaded = '1';
+    } catch (e) {
+      $('#tafsirBody').innerHTML = `<p class="muted" style="margin:0">تعذر تحميل التفسير.</p>`;
+    }
+  };
+}
+
+/* ---------------- adhkar ---------------- */
+let ADHKAR = null;
+async function viewAdhkar() {
+  view().innerHTML = `<div class="loading"><div class="spinner"></div>جاري تحميل الأذكار…</div>`;
+  try { ADHKAR = ADHKAR || await getJSON('data/adhkar.json'); }
+  catch (e) { view().innerHTML = `<div class="empty">تعذر تحميل الأذكار.</div>`; return; }
+  const quick = ADHKAR.findIndex(c => c.name.includes('الصباح والمساء'));
+  view().innerHTML = `
+    <div class="section-title"><h2>الأذكار والأدعية</h2><span>${toAr(ADHKAR.length)} بابًا</span></div>
+    ${quick >= 0 ? `<div class="card pad" style="margin-bottom:12px">
+      <div class="row between"><div><b style="font-size:15px">أذكار الصباح والمساء</b>
+      <div class="small muted">ابدأ يومك بذكر</div></div>
+      <a class="btn gold" href="#/adhkar/${quick}">افتح</a></div></div>` : ''}
+    <div class="search">
+      <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input id="adhSearch" type="search" placeholder="ابحث في الأذكار" autocomplete="off">
+    </div>
+    <div class="cat-list" id="catList"></div>`;
+  const draw = (q) => {
+    const qq = (q || '').trim();
+    const items = ADHKAR.map((c, i) => ({ c, i })).filter(({ c }) => !qq || c.name.includes(qq));
+    $('#catList').innerHTML = items.length ? items.map(({ c, i }) => `
+      <a class="cat" href="#/adhkar/${i}"><span class="idx">${toAr(i + 1)}</span><b>${esc(c.name)}</b>
+      <span class="chip">${toAr(c.items.length)}</span></a>`).join('') : `<div class="empty">لا توجد نتائج</div>`;
+  };
+  draw('');
+  $('#adhSearch').addEventListener('input', e => draw(e.target.value));
+}
+
+async function viewAdhkarCat(i) {
+  if (!ADHKAR) { try { ADHKAR = await getJSON('data/adhkar.json'); } catch (e) {} }
+  const cat = ADHKAR && ADHKAR[i];
+  if (!cat) return viewAdhkar();
+  const prog = S.adhkar[cat.name] || {};
+  view().innerHTML = `
+    <div class="reader-head">
+      <a class="icon-btn" href="#/adhkar" aria-label="رجوع">→</a>
+      <div class="name" style="font-family:var(--font-ui);font-size:15px">${esc(cat.name)}</div>
+      <span class="chip gold">${toAr(cat.items.length)} ذكر</span>
+    </div>
+    <div id="zekrList">${cat.items.map((z, idx) => {
+      const done = (prog[idx] || 0);
+      const finished = done >= z.c;
+      return `<div class="zekr" data-i="${idx}">
+        <p>${esc(z.t)}</p>
+        <button class="count-btn ${finished ? 'done' : ''}" data-count="${idx}" data-target="${z.c}">
+          <b>${finished ? 'تم ✓' : 'اضغط للتسبيح'}</b>
+          <span>${toAr(Math.min(done, z.c))} / ${toAr(z.c)}</span>
+        </button>
+      </div>`;
+    }).join('')}</div>`;
+  document.querySelectorAll('[data-count]').forEach(btn => {
+    btn.onclick = () => {
+      const idx = +btn.dataset.count, target = +btn.dataset.target;
+      const p = S.adhkar[cat.name] || (S.adhkar[cat.name] = {});
+      p[idx] = Math.min((p[idx] || 0) + 1, target);
+      store.set('adhkar', S.adhkar);
+      if (navigator.vibrate) navigator.vibrate(12);
+      const done = p[idx] >= target;
+      btn.classList.toggle('done', done);
+      btn.querySelector('b').textContent = done ? 'تم ✓' : 'اضغط للتسبيح';
+      btn.querySelector('span').textContent = `${toAr(p[idx])} / ${toAr(target)}`;
+      if (done) toast('تم الذكر، جزاك الله خيرًا');
+    };
+  });
+}
+
+/* ---------------- tasbih ---------------- */
+function viewTasbih() {
+  const t = S.tasbih;
+  view().innerHTML = `
+    <div class="tasbih-wrap">
+      <div class="phrase-pick">${PHRASES.map(p =>
+        `<button data-p="${esc(p)}" class="${t.phrase === p ? 'on' : ''}">${esc(p)}</button>`).join('')}</div>
+      <div class="tasbih-phrase" id="tPhrase">${esc(t.phrase)}</div>
+      <button class="tasbih-btn" id="tBtn" aria-label="عدّ">
+        <div style="text-align:center">
+          <div class="tasbih-count" id="tCount">${toAr(t.count)}</div>
+          <div class="tasbih-sub">من ${toAr(t.target)}</div>
+        </div>
+      </button>
+      <div class="target-row">
+        ${[33, 100, 1000].map(v => `<button data-t="${v}" class="${t.target === v ? 'on' : ''}">${toAr(v)}</button>`).join('')}
+        <button data-t="0">إعادة ضبط</button>
+      </div>
+      <div class="tasbih-stats">
+        <div class="stat"><b id="tTotal">${toAr(t.total)}</b><span>إجمالي التسبيح</span></div>
+        <div class="stat"><b>${toAr(t.count)}</b><span>الجلسة الحالية</span></div>
+      </div>
+    </div>`;
+  const btn = $('#tBtn');
+  btn.onclick = () => {
+    S.tasbih.count++;
+    S.tasbih.total++;
+    store.set('tasbih', S.tasbih);
+    if (navigator.vibrate) navigator.vibrate(10);
+    $('#tCount').textContent = toAr(S.tasbih.count);
+    $('#tTotal').textContent = toAr(S.tasbih.total);
+    const stat = document.querySelectorAll('.tasbih-stats .stat b')[1];
+    if (stat) stat.textContent = toAr(S.tasbih.count);
+    if (S.tasbih.target && S.tasbih.count % S.tasbih.target === 0) {
+      toast('تم ' + toAr(S.tasbih.count) + ' تسبيحة');
+      if (navigator.vibrate) navigator.vibrate([30, 40, 30]);
+    }
+  };
+  document.querySelectorAll('[data-p]').forEach(b => {
+    b.onclick = () => {
+      S.tasbih.phrase = b.dataset.p;
+      store.set('tasbih', S.tasbih);
+      document.querySelectorAll('[data-p]').forEach(x => x.classList.toggle('on', x === b));
+      $('#tPhrase').textContent = S.tasbih.phrase;
+    };
+  });
+  document.querySelectorAll('[data-t]').forEach(b => {
+    b.onclick = () => {
+      const v = +b.dataset.t;
+      if (v === 0) { S.tasbih.count = 0; } else { S.tasbih.target = v; }
+      store.set('tasbih', S.tasbih);
+      viewTasbih();
+    };
+  });
+}
+
+/* ---------------- prayer times ---------------- */
+let prayerTimer = null;
+
+function prayerParams() {
+  const A = window.Adhan;
+  const fn = A.CalculationMethod[S.method] || A.CalculationMethod.Egyptian;
+  const p = fn();
+  p.madhab = A.Madhab.Shafi;
+  return p;
+}
+function timesFor(date) {
+  const A = window.Adhan;
+  const c = new A.Coordinates(S.coords.lat, S.coords.lon);
+  return new A.PrayerTimes(c, date, prayerParams());
+}
+function hijriToday() {
+  try {
+    return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+  } catch (e) { return ''; }
+}
+const fmt = d => d ? d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true }) : '--';
+function nextPrayer() {
+  const A = window.Adhan;
+  const now = new Date();
+  let t = timesFor(now);
+  const order = [['fajr', 'الفجر'], ['dhuhr', 'الظهر'], ['asr', 'العصر'], ['maghrib', 'المغرب'], ['isha', 'العشاء']];
+  for (const [k, name] of order) {
+    if (t[k] > now) return { key: k, name, at: t[k] };
+  }
+  const tomorrow = new Date(now.getTime() + 86400000);
+  const t2 = timesFor(tomorrow);
+  return { key: 'fajr', name: 'الفجر', at: t2.fajr, tomorrow: true };
+}
+function countdownText(ms) {
+  if (ms < 0) ms = 0;
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+  return `${toAr(h)}:${String(toAr(m)).padStart(2, '٠')}:${String(toAr(ss)).padStart(2, '٠')}`;
+}
+
+function viewPrayer() {
+  const t = timesFor(new Date());
+  const np = nextPrayer();
+  view().innerHTML = `
+    <div class="prayer-hero">
+      <div class="next-label">الصلاة القادمة</div>
+      <div class="next-name">${np.name}</div>
+      <div class="countdown" id="cd">${countdownText(np.at - new Date())} متبقية</div>
+      <div class="meta">
+        <span>${esc(S.coords.label)}</span>
+        <span>${hijriToday()}</span>
+        <span>${esc((METHODS.find(m => m.id === S.method) || {}).name || '')}</span>
+      </div>
+    </div>
+    <div class="times">
+      ${PRAYERS.map(p => `
+        <div class="time-row ${np.key === p.key ? 'next' : ''}">
+          <span class="nm"><i></i>${p.name}</span>
+          <span class="val">${fmt(t[p.key])}</span>
+        </div>`).join('')}
+    </div>
+    <div class="field">
+      <label>الأذان وقت الصلاة</label>
+      <button class="switch ${S.adhanOn ? 'on' : ''}" id="swAdhan" aria-label="الأذان"></button>
+    </div>
+    <div class="field">
+      <label>إشعار على التليفون</label>
+      <button class="switch ${S.notifOn ? 'on' : ''}" id="swNotif" aria-label="الإشعارات"></button>
+    </div>
+    <div class="field">
+      <label>طريقة الحساب</label>
+      <select id="selMethod">${METHODS.map(m => `<option value="${m.id}" ${m.id === S.method ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+    </div>
+    <div class="field">
+      <label>المدينة</label>
+      <select id="selCity">${CITIES.map(c => `<option value="${esc(c.name)}" ${c.name === S.coords.label ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+        ${CITIES.some(c => c.name === S.coords.label) ? '' : `<option value="__gps" selected>موقعي الحالي</option>`}</select>
+    </div>
+    <div class="row" style="gap:8px;margin:10px 0 12px">
+      <button class="btn grow" id="btnGps">تحديد موقعي</button>
+      <button class="btn grow" id="btnAdhanTest">تجربة صوت الأذان</button>
+    </div>
+    <div class="note">
+      المواقيت بتتحسب على تليفونك من إحداثيات موقعك، فبتشتغل بدون إنترنت.
+      <br>
+      <b>أندرويد:</b> الإشعار بيوصل والتطبيق شغال أو في الخلفية، وصوت الأذان بيشتغل لو التطبيق مفتوح أو في الخلفية.
+      <br>
+      <b>آيفون:</b> نظام آبل بيوقف التطبيقات المقفولة تمامًا؛ الإشعار بيوصل والتطبيق شغال، ولما يكون مقفول محتاج إشعارات Push من سيرفر، وآبل مش بتسمح بصوت أذان مخصص في إشعارات الويب (بس نغمة الإشعار العادية). التفاصيل في الإعدادات.
+    </div>`;
+  const tick = () => {
+    const el = $('#cd');
+    if (!el) return;
+    const np2 = nextPrayer();
+    el.textContent = countdownText(np2.at - new Date()) + ' متبقية';
+  };
+  clearInterval(prayerTimer);
+  prayerTimer = setInterval(tick, 1000);
+  $('#swAdhan').onclick = (e) => {
+    S.adhanOn = !S.adhanOn; store.set('adhanOn', S.adhanOn);
+    e.currentTarget.classList.toggle('on', S.adhanOn);
+    if (S.adhanOn) { playAdhan(); }
+    scheduleAdhan();
+  };
+  $('#swNotif').onclick = async (e) => {
+    if (!S.notifOn) {
+      const ok = await askNotifications();
+      if (!ok) return;
+      S.notifOn = true;
+    } else S.notifOn = false;
+    store.set('notifOn', S.notifOn);
+    e.currentTarget.classList.toggle('on', S.notifOn);
+    scheduleAdhan();
+  };
+  $('#selMethod').onchange = (e) => {
+    S.method = e.target.value; store.set('method', S.method);
+    viewPrayer(); scheduleAdhan();
+  };
+  $('#selCity').onchange = (e) => {
+    const v = e.target.value;
+    if (v === '__gps') return useGPS();
+    const c = CITIES.find(x => x.name === v);
+    if (c) { S.coords = { lat: c.lat, lon: c.lon, label: c.name }; store.set('coords', S.coords); viewPrayer(); scheduleAdhan(); }
+  };
+  $('#btnGps').onclick = useGPS;
+  $('#btnAdhanTest').onclick = () => playAdhan();
+  scheduleAdhan();
+}
+
+function useGPS() {
+  if (!navigator.geolocation) return toast('الجهاز لا يدعم تحديد الموقع');
+  toast('جاري تحديد موقعك…');
+  navigator.geolocation.getCurrentPosition(pos => {
+    S.coords = { lat: pos.coords.latitude, lon: pos.coords.longitude, label: 'موقعي الحالي' };
+    store.set('coords', S.coords);
+    viewPrayer(); scheduleAdhan();
+    toast('تم تحديد موقعك');
+  }, () => toast('تعذر تحديد الموقع. اختر مدينتك من القائمة.'), { timeout: 12000 });
+}
+
+function playAdhan() {
+  const a = new Audio('audio/adhan.mp3');
+  a.play().then(() => toast('الأذان شغال')).catch(() => toast('المتصفح منع التشغيل التلقائي، اضغط تاني'));
+}
+
+async function askNotifications() {
+  if (!('Notification' in window)) { toast('المتصفح لا يدعم الإشعارات'); return false; }
+  if (Notification.permission === 'granted') return true;
+  if (Notification.permission === 'denied') { toast('الإشعارات مرفوضة من إعدادات المتصفح'); return false; }
+  const p = await Notification.requestPermission();
+  if (p !== 'granted') { toast('لم يتم السماح بالإشعارات'); return false; }
+  toast('تم تشغيل الإشعارات');
+  return true;
+}
+
+async function showPrayerNotification(title, body) {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification(title, {
+      body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
+      tag: 'prayer', renotify: true, vibrate: [200, 100, 200]
+    });
+  } catch (e) {
+    try { new Notification(title, { body, icon: 'icons/icon-192.png' }); } catch (e2) {}
+  }
+}
+
+let adhanTimeouts = [];
+function scheduleAdhan() {
+  adhanTimeouts.forEach(clearTimeout); adhanTimeouts = [];
+  if (!S.adhanOn && !S.notifOn) return;
+  const now = new Date();
+  const t = timesFor(now);
+  [['fajr', 'الفجر'], ['dhuhr', 'الظهر'], ['asr', 'العصر'], ['maghrib', 'المغرب'], ['isha', 'العشاء']].forEach(([k, name]) => {
+    const at = t[k];
+    if (!at) return;
+    const ms = at - now;
+    if (ms > 0 && ms < 12 * 3600 * 1000) {
+      adhanTimeouts.push(setTimeout(() => {
+        if (S.notifOn) showPrayerNotification('حان وقت صلاة ' + name, `${S.coords.label} • ${fmt(at)}`);
+        if (S.adhanOn) playAdhan();
+      }, ms));
+    }
+  });
+}
+
+/* ---------------- settings ---------------- */
+
+async function viewVerify() {
+  view().innerHTML = `<div class="loading"><div class="spinner"></div>جاري تحميل نتيجة الفحص…</div>`;
+  let d;
+  try { d = await getJSON('data/verification-details.json'); }
+  catch (e) { view().innerHTML = `<div class="empty">تعذر تحميل نتيجة الفحص.</div>`; return; }
+  const s = d.sources;
+  const pct = (a, b) => (100 * a / b).toFixed(2).replace('.', '٫');
+  view().innerHTML = `
+    <div class="reader-head">
+      <a class="icon-btn" href="#/settings" aria-label="رجوع">→</a>
+      <div class="name" style="font-family:var(--font-ui);font-size:15px">فحص نص القرآن</div>
+      <span class="chip gold">${toAr(6236)} آية</span>
+    </div>
+    <div class="card pad" style="margin-bottom:12px">
+      <p class="small" style="margin:0 0 8px">النص المعروض من <b>${esc(d.primary.label)}</b> كما يرجعه الـAPI بدون أي تعديل أو كتابة يدوية.</p>
+      <p class="small muted" style="margin:0">${esc(d.method)}</p>
+    </div>
+    <div class="card pad" style="margin-bottom:12px">
+      <h3 style="font-size:14px;margin-bottom:8px">النتيجة مقابل مصدرين مستقلين</h3>
+      ${Object.entries(s).map(([k, v]) => `
+        <div style="padding:10px 0;border-top:1px solid var(--border)">
+          <div class="row between"><b class="small">${esc(v.label)}</b><span class="chip accent">${toAr(pct(v.same_letters, v.verses))}٪</span></div>
+          <div class="small muted">تطابق تام في الحروف: ${toAr(v.same_letters)} من ${toAr(v.verses)} آية • فروق كلمات: ${toAr(v.word_diffs)}</div>
+        </div>`).join('')}
+    </div>
+    <div class="card pad" style="margin-bottom:12px">
+      <h3 style="font-size:14px;margin-bottom:6px">الآيات اللي فيها أي فرق مع المصدر الثاني (Tanzil)</h3>
+      ${d.substantive.length ? d.substantive.map(x => `
+        <div style="padding:10px 0;border-top:1px solid var(--border)">
+          <div class="row between"><b class="small">${esc(x.ref)}</b><span class="chip">${esc(x.reason.slice(0, 28))}…</span></div>
+          <div class="verse-box" style="font-size:19px;margin:8px 0 6px">${esc(x.primary)}</div>
+          <div class="verse-box" style="font-size:19px;margin:0 0 6px;opacity:.75">${esc(x.check)}</div>
+          <p class="small muted" style="margin:0">${esc(x.reason)}</p>
+        </div>`).join('') : '<p class="small muted">لا توجد فروق.</p>'}
+    </div>
+    <div class="card pad" style="margin-bottom:12px">
+      <h3 style="font-size:14px;margin-bottom:6px">فروق فصل ووصل الكلمات</h3>
+      ${d.spacing.map(x => `<p class="small muted" style="margin:0 0 6px"><b style="color:var(--text)">${esc(x.ref)}</b> — ${esc(x.note)}</p>`).join('')}
+    </div>
+    <div class="note">الملف الكامل بكل آية فيها فرق (${toAr(4832)} سطرًا: تشكيل/رسم/همزة) موجود في الريبو باسم data/verification-differences.csv، وقائمة فروق الكلمات في data/verification-word-diffs.csv.</div>`;
+}
+
+function viewSettings() {
+  view().innerHTML = `
+    <div class="section-title"><h2>الإعدادات</h2><span>الكل محفوظ على جهازك</span></div>
+    <div class="settings-group">
+      <h3>المظهر</h3>
+      <div class="seg" id="segTheme">
+        <button data-v="dark" class="${S.theme === 'dark' ? 'on' : ''}">داكن</button>
+        <button data-v="light" class="${S.theme === 'light' ? 'on' : ''}">فاتح</button>
+      </div>
+    </div>
+    <div class="settings-group">
+      <h3>حجم خط المصحف</h3>
+      <div class="card pad">
+        <div class="row between"><span class="muted small">الحجم الحالي: <b id="fsVal">${toAr(S.qsize)}</b></span>
+        <div class="fontctl"><button id="fsMinus">−</button><button id="fsPlus">+</button></div></div>
+      </div>
+    </div>
+    <div class="settings-group">
+      <h3>القارئ الافتراضي</h3>
+      <div class="card pad">
+        <select id="selReciter" style="max-width:100%;width:100%">
+          ${RECITERS.map(r => `<option value="${r.id}" ${r.id === S.reciter ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
+        </select>
+        <div class="row between" style="margin-top:10px">
+          <span class="small muted">متابعة التلاوة للآية التالية</span>
+          <button class="switch ${S.autoNext ? 'on' : ''}" id="swAuto"></button>
+        </div>
+      </div>
+    </div>
+    <div class="settings-group">
+      <h3>الاستخدام بدون إنترنت</h3>
+      <div class="card pad">
+        <p class="small muted" style="margin:0 0 10px">نص القرآن والتفسير والأذكار بيتخزنوا على جهازك. تقدر تنزّل كل السور مرة واحدة دلوقتي.</p>
+        <button class="btn primary block" id="btnOffline">تحميل كل القرآن والتفسير للاستخدام أوفلاين</button>
+        <div class="progress"><i id="offBar"></i></div>
+        <p class="small muted" id="offMsg" style="margin:8px 0 0">—</p>
+      </div>
+    </div>
+    <div class="settings-group">
+      <h3>التحقق من نص القرآن</h3>
+      <div class="card pad" id="verBox"><p class="small muted" style="margin:0">جاري التحميل…</p></div>
+    </div>
+    <div class="settings-group">
+      <h3>عن التطبيق</h3>
+      <div class="card pad">
+        <p class="small muted" style="margin:0 0 8px">نص القرآن من Quran.com (رسم عثماني)، التفسير الميسر، التلاوات من EveryAyah، المواقيت تُحسب على الجهاز بمكتبة adhan.</p>
+        <p class="small muted" style="margin:0">الإصدار 1.0.0</p>
+      </div>
+    </div>`;
+  document.querySelectorAll('#segTheme button').forEach(b => {
+    b.onclick = () => {
+      S.theme = b.dataset.v; store.set('theme', S.theme); applyTheme();
+      document.querySelectorAll('#segTheme button').forEach(x => x.classList.toggle('on', x === b));
+    };
+  });
+  const setFs = (v) => {
+    S.qsize = Math.max(18, Math.min(48, v)); store.set('qsize', S.qsize); applyFont();
+    $('#fsVal').textContent = toAr(S.qsize);
+  };
+  $('#fsPlus').onclick = () => setFs(S.qsize + 2);
+  $('#fsMinus').onclick = () => setFs(S.qsize - 2);
+  $('#selReciter').onchange = e => { S.reciter = e.target.value; store.set('reciter', S.reciter); toast('تم اختيار القارئ'); };
+  $('#swAuto').onclick = e => { S.autoNext = !S.autoNext; store.set('autoNext', S.autoNext); e.currentTarget.classList.toggle('on', S.autoNext); };
+  $('#btnOffline').onclick = downloadAll;
+  getJSON('data/verification-details.json').then(v => {
+    const t = v.sources.tanzil, u = v.sources.unicode;
+    const pct = (a, b) => (100 * a / b).toFixed(2).replace('.', '٫');
+    $('#verBox').innerHTML = `
+      <p class="small" style="margin:0 0 6px">تمت مقارنة <b>${toAr(6236)}</b> آية مع مصدرين مستقلين:</p>
+      <p class="small muted" style="margin:0 0 4px">• Tanzil: تطابق الحروف <b>${toAr(pct(t.same_letters, t.verses))}٪</b></p>
+      <p class="small muted" style="margin:0 0 4px">• Khaled Hosny: تطابق الحروف <b>${toAr(pct(u.same_letters, u.verses))}٪</b></p>
+      <p class="small muted" style="margin:0 0 8px">فروق الكلمات: <b>${toAr(t.word_diffs)}</b> آية فقط، وكلها فرق رسم حرف.</p>
+      <a class="btn block" href="#/verify">تفاصيل الفحص كاملة</a>`;
+  }).catch(() => {});
+}
+
+async function downloadAll() {
+  const bar = $('#offBar'), msg = $('#offMsg'), btn = $('#btnOffline');
+  if (!('caches' in window)) return toast('الجهاز لا يدعم التخزين المؤقت');
+  btn.disabled = true;
+  const cache = await caches.open('qp-runtime-v1');
+  let done = 0;
+  const total = 114 * 2;
+  for (let n = 1; n <= 114; n++) {
+    for (const path of [surahFile(n), tafsirFile(n)]) {
+      try {
+        if (!(await cache.match(path))) {
+          const r = await fetch(path);
+          if (r.ok) await cache.put(path, r.clone());
+        }
+      } catch (e) {}
+      done++;
+      if (done % 6 === 0 || done === total) {
+        bar.style.width = Math.round(done / total * 100) + '%';
+        msg.textContent = `تم تحميل ${toAr(done)} من ${toAr(total)} ملف`;
+      }
+    }
+  }
+  msg.textContent = 'تم تحميل القرآن والتفسير بالكامل. التطبيق شغال أوفلاين.';
+  btn.disabled = false;
+  toast('خلص التحميل، التطبيق شغال أوفلاين');
+}
+
+/* ---------------- boot ---------------- */
+function boot() {
+  applyTheme();
+  applyFont();
+  $('#themeBtn').onclick = () => {
+    S.theme = S.theme === 'dark' ? 'light' : 'dark';
+    store.set('theme', S.theme);
+    applyTheme();
+    toast(S.theme === 'dark' ? 'المظهر الداكن' : 'المظهر الفاتح');
+  };
+  $('#settingsBtn').onclick = () => { location.hash = '#/settings'; };
+  route();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  window.addEventListener('online', () => toast('رجع الاتصال بالإنترنت'));
+  window.addEventListener('offline', () => toast('بدون إنترنت — كل حاجة متاحة أوفلاين ما عدا الصوت الجديد'));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { if (location.hash.includes('prayer')) viewPrayer(); }
+  });
+}
+document.addEventListener('DOMContentLoaded', boot);
