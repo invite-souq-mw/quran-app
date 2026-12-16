@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '2.3.3';
+const APP_VERSION = '2.3.4';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -390,9 +390,28 @@ function route() {
   if (page === 'wird') return viewWird();
   if (page === 'qibla') return viewQibla();
   if (page === 'notes') return viewNotes();
+  if (page === 'card-test') return viewCardTest();
   viewMushaf();
 }
 window.addEventListener('hashchange', route);
+
+
+/* صفحة اختبار داخلية لصورة الآية (تستخدمها اختبارات المحاكي) */
+async function viewCardTest() {
+  view().innerHTML = `<div class="loading"><div class="spinner"></div>جاري رسم الكارت…</div>`;
+  try {
+    if (!Object.keys(_surahNames).length) {
+      try { const ss = await getJSON('data/surahs.json'); ss.forEach(x => { _surahNames[x.n] = x.name.replace('سُورَةُ ', '').replace(/^سورة\s*/, '').replace(/ٱ/g, 'ا'); }); } catch (e) {}
+    }
+    const d = await getJSON(surahFile(27));
+    const v = d.ayahs.find(a => a.n === 5);
+    const blob = await verseImageBlob(27, 5, v ? v.t : '');
+    const url = URL.createObjectURL(blob);
+    view().innerHTML = `<div style="padding:8px"><img id="cardOut" src="${url}" style="width:100%;display:block;border-radius:14px"></div>`;
+  } catch (e) {
+    view().innerHTML = `<div class="empty">تعذر رسم الكارت: ${esc(String(e && e.message || e))}</div>`;
+  }
+}
 
 /* ---------------- mushaf ---------------- */
 async function viewMushaf() {
@@ -770,6 +789,20 @@ async function viewSearch() {
 }
 
 /* ---------------- مشاركة الآية كصورة ---------------- */
+const _cardFonts = {};
+async function cardFont(path) {
+  if (_cardFonts[path]) return _cardFonts[path];
+  const r = await fetch(path, { cache: 'force-cache' });
+  if (!r.ok) throw new Error('font ' + path);
+  const buf = new Uint8Array(await r.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  _cardFonts[path] = 'data:font/woff2;base64,' + btoa(bin);
+  return _cardFonts[path];
+}
+function xmlEsc(t) {
+  return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
 function wrapArabic(ctx, text, maxWidth) {
   const words = String(text).split(' ');
   const lines = [];
@@ -782,42 +815,77 @@ function wrapArabic(ctx, text, maxWidth) {
   if (line) lines.push(line);
   return lines;
 }
+
+/* الكارت بيترسم كـSVG (shaping مظبوط للعربي) وبعدين يتحول لصورة PNG.
+   الخطوط بتتضمّن base64 جوّه الـSVG عشان تشتغل حتى لو الـWebView بيرسم قبل ما الخط يتحمل. */
 async function verseImageBlob(surah, ayah, text) {
+  const W = 1080, H = 1350;
+  const size = text.length > 420 ? 34 : text.length > 240 ? 40 : 46;
+  const lineH = Math.round(size * 1.9);
+  const header = surahName(surah) + ' • الآية ' + toAr(ayah);
+  const footer = 'قرآن وأذكار';
+
+  const mc = document.createElement('canvas').getContext('2d');
   try {
     if (document.fonts) {
+      await document.fonts.load(size + 'px "Amiri Quran"');
       await document.fonts.load('600 34px Cairo');
-      await document.fonts.load('56px "Amiri Quran"');
-      await document.fonts.load('56px Amiri');
       await document.fonts.ready;
     }
   } catch (e) {}
-  const W = 1080, H = 1350;
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const ctx = c.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#0b1a26'); g.addColorStop(1, '#132c40');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(216,180,106,.55)'; ctx.lineWidth = 6;
-  ctx.strokeRect(40, 40, W - 80, H - 80);
-  ctx.fillStyle = '#d8b46a';
-  ctx.font = '600 34px Cairo, system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(surahName(surah) + ' • الآية ' + toAr(ayah), W / 2, 150);
-  try { ctx.direction = 'rtl'; } catch (e) {}
-  ctx.textAlign = 'center';
-  const size = text.length > 420 ? 34 : text.length > 240 ? 40 : 46;
-  ctx.font = size + 'px "Amiri Quran", "Amiri", serif';
-  ctx.fillStyle = '#f3f6fa';
-  const lines = wrapArabic(ctx, text, W - 460);
-  const lineH = Math.round(size * 1.9);
-  let y = Math.max(320, H / 2 - (lines.length * lineH) / 2);
-  lines.forEach(l => { ctx.fillText(l, W / 2, y); y += lineH; });
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#d8b46a';
-  ctx.font = '600 30px Cairo, system-ui, sans-serif';
-  ctx.fillText('قرآن وأذكار', W / 2, H - 110);
-  return new Promise(res => c.toBlob(res, 'image/png', 0.95));
+  try { mc.direction = 'rtl'; } catch (e) {}
+  mc.font = size + 'px "Amiri Quran", "Amiri", serif';
+  const lines = wrapArabic(mc, text, W - 460);
+  const startY = Math.max(320, Math.round(H / 2 - (lines.length * lineH) / 2));
+
+  try {
+    const aq = await cardFont('fonts/amiriquran-400.woff2');
+    const ca = await cardFont('fonts/cairo-600.woff2');
+    const tspans = lines.map((l, i) => `<tspan x="540" dy="${i === 0 ? 0 : lineH}">${xmlEsc(l)}</tspan>`).join('');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1a26"/><stop offset="1" stop-color="#132c40"/></linearGradient>
+<style type="text/css"><![CDATA[
+@font-face{font-family:'CardQuran';src:url(${aq}) format('woff2');font-weight:400;font-style:normal;}
+@font-face{font-family:'CardCairo';src:url(${ca}) format('woff2');font-weight:600;font-style:normal;}
+]]></style>
+</defs>
+<rect width="${W}" height="${H}" fill="url(#bg)"/>
+<rect x="40" y="40" width="${W - 80}" height="${H - 80}" fill="none" stroke="#d8b46a" stroke-opacity="0.55" stroke-width="6"/>
+<text x="540" y="150" text-anchor="middle" direction="rtl" font-family="CardCairo, sans-serif" font-size="34" font-weight="600" fill="#d8b46a">${xmlEsc(header)}</text>
+<text x="540" y="${startY}" text-anchor="middle" direction="rtl" font-family="CardQuran, serif" font-size="${size}" fill="#f3f6fa">${tspans}</text>
+<text x="540" y="${H - 110}" text-anchor="middle" direction="rtl" font-family="CardCairo, sans-serif" font-size="30" font-weight="600" fill="#d8b46a">${footer}</text>
+</svg>`;
+    const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('svg load')); img.src = url; });
+    if (img.decode) { try { await img.decode(); } catch (e) {} }
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, W, H);
+    const blob = await new Promise(res => c.toBlob(res, 'image/png', 0.95));
+    if (blob && blob.size > 3000) return blob;
+    throw new Error('svg blank');
+  } catch (err) {
+    /* احتياطي: رسم مباشر على canvas — الاتجاه بيتظبط قبل أول نص */
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    try { ctx.direction = 'rtl'; } catch (e) {}
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#0b1a26'); g.addColorStop(1, '#132c40');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(216,180,106,.55)'; ctx.lineWidth = 6;
+    ctx.strokeRect(40, 40, W - 80, H - 80);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#d8b46a'; ctx.font = '600 34px Cairo, system-ui, sans-serif';
+    ctx.fillText(header, W / 2, 150);
+    ctx.fillStyle = '#f3f6fa'; ctx.font = size + 'px "Amiri Quran", "Amiri", serif';
+    let y = startY;
+    lines.forEach(l => { ctx.fillText(l, W / 2, y); y += lineH; });
+    ctx.fillStyle = '#d8b46a'; ctx.font = '600 30px Cairo, system-ui, sans-serif';
+    ctx.fillText(footer, W / 2, H - 110);
+    return new Promise(res => c.toBlob(res, 'image/png', 0.95));
+  }
 }
 async function shareVerseImage(surah, ayah, text) {
   try {

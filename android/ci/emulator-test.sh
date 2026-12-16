@@ -62,6 +62,10 @@ shot shot-7-notes.png
 open_route /settings 12
 shot shot-8-settings.png
 
+echo "=== 2ب) صورة الآية ككارت (اختبار تشكيل الخط العربي) ==="
+open_route card-test 10
+shot shot-13-card.png
+
 echo "=== 2) اختبار التحديث الذاتي من 2.0.1 ==="
 adb uninstall $PKG || true
 curl -sSL -o /tmp/old.apk "$OLD_APK_URL"
