@@ -314,3 +314,15 @@ body.has-mini .sheet-body{padding-bottom:calc(90px + var(--safe-b))}
 .res-ref{font-size:12px;color:var(--accent);margin-bottom:6px;font-family:var(--font-ui)}
 .res-text{font-family:var(--font-quran);font-size:calc(var(--qsize) * .72);line-height:2}
 .v.jump-hl{background:rgba(216,180,106,.28);border-radius:8px;box-shadow:inset 0 -2px 0 #d8b46a}
+
+/* ---- القبلة ---- */
+.qibla-wrap{padding:8px 0 24px}
+.compass{position:relative;width:min(78vw,300px);height:min(78vw,300px);margin:12px auto 0;border-radius:50%;background:radial-gradient(circle at 50% 50%,var(--surface-2),var(--surface));border:1px solid var(--border);box-shadow:var(--shadow-1)}
+.compass-dial{position:absolute;inset:0;transition:transform .18s linear}
+.compass-dial .c-n,.compass-dial .c-e,.compass-dial .c-s,.compass-dial .c-w{position:absolute;font-size:13px;color:var(--muted);font-family:var(--font-ui)}
+.c-n{top:8px;left:50%;transform:translateX(-50%)}
+.c-s{bottom:8px;left:50%;transform:translateX(-50%)}
+.c-e{right:10px;top:50%;transform:translateY(-50%)}
+.c-w{left:10px;top:50%;transform:translateY(-50%)}
+.qibla-arrow{position:absolute;top:6px;left:50%;margin-left:-17px;transform-origin:50% 144px;transition:transform .18s ease}
+.compass-center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:28px}

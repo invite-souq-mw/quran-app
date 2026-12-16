@@ -5,7 +5,7 @@
 'use strict';
 
 /* نسخة التطبيق الظاهرة للمستخدم — بتتغير مع كل نشر */
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 
 /* هل إحنا جوه تطبيق أندرويد مبني (WebView)؟ */
 const ANDROID_APP = (typeof window.AndroidApp !== 'undefined' && window.AndroidApp && window.AndroidApp.isAndroidApp)
@@ -381,6 +381,7 @@ function route() {
   if (page === 'settings') return viewSettings();
   if (page === 'marks') return viewMarks();
   if (page === 'wird') return viewWird();
+  if (page === 'qibla') return viewQibla();
   viewMushaf();
 }
 window.addEventListener('hashchange', route);
@@ -1005,6 +1006,7 @@ function viewPrayer() {
     </div>
     <div class="row" style="gap:8px;margin:10px 0 12px">
       <button class="btn grow" id="btnGps">تحديد موقعي</button>
+      <a class="btn grow" href="#/qibla" style="text-align:center">اتجاه القبلة</a>
       <button class="btn grow" id="btnAdhanTest">تجربة صوت الأذان</button>
     </div>
     <div class="note">
@@ -1135,6 +1137,67 @@ function scheduleAdhan() {
 }
 
 /* ---------------- settings ---------------- */
+
+/* ---------------- القبلة ---------------- */
+const KAABA = { lat: 21.4224779, lon: 39.8251832 };
+function qiblaBearing(lat, lon) {
+  const toRad = d => d * Math.PI / 180, toDeg = r => r * 180 / Math.PI;
+  const p1 = toRad(lat), p2 = toRad(KAABA.lat), dl = toRad(KAABA.lon - lon);
+  const y = Math.sin(dl) * Math.cos(p2);
+  const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+  return (toDeg(Math.atan2(y, x)) + 360) % 360;
+}
+function viewQibla() {
+  const bearing = qiblaBearing(S.coords.lat, S.coords.lon);
+  view().innerHTML = `
+    <div class="reader-head">
+      <a class="icon-btn" href="#/prayer" aria-label="رجوع">→</a>
+      <div class="name" style="font-family:var(--font-ui);font-size:15px">اتجاه القبلة</div>
+      <span class="chip accent">${toAr(Math.round(bearing))}°</span>
+    </div>
+    <div class="qibla-wrap">
+      <div class="compass" id="compass">
+        <div class="compass-dial" id="dial">
+          <span class="c-n">N</span><span class="c-e">E</span><span class="c-s">S</span><span class="c-w">W</span>
+          <div class="qibla-arrow" id="qarrow"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 2l4 18-4-4-4 4 4-18Z" fill="#d8b46a"/></svg></div>
+        </div>
+        <div class="compass-center">🕋</div>
+      </div>
+      <p class="small" id="qStatus" style="text-align:center;margin:14px 0 0">اتجاه القبلة من ${esc(S.coords.label)}: ${toAr(Math.round(bearing))}° من الشمال</p>
+      <p class="small muted" style="text-align:center;margin:6px 0 0">لو البوصلة مش بتبوّص، وجّه الموبايل بحيث السهم الذهبي يبقى لفوق.</p>
+      <div class="row" style="gap:8px;margin-top:14px">
+        <button class="btn grow" id="btnQEnable">تشغيل البوصلة</button>
+        <a class="btn grow" href="#/prayer" style="text-align:center">مواقيت الصلاة</a>
+      </div>
+    </div>`;
+  const arrow = $('#qarrow'), dial = $('#dial'), status = $('#qStatus');
+  arrow.style.transform = `rotate(${bearing}deg)`;
+  let listening = false;
+  const onOrient = (e) => {
+    let heading = null;
+    if (typeof e.webkitCompassHeading === 'number') heading = e.webkitCompassHeading;
+    else if (typeof e.alpha === 'number') heading = 360 - e.alpha;
+    if (heading == null) return;
+    dial.style.transform = `rotate(${-heading}deg)`;
+    const diff = ((bearing - heading) % 360 + 540) % 360 - 180;
+    status.textContent = Math.abs(diff) < 6 ? 'أنت متجه للقبلة ✓' : 'لف الموبايل ' + (diff > 0 ? 'يمين' : 'شمال') + ' ' + toAr(Math.abs(Math.round(diff))) + '°';
+  };
+  $('#btnQEnable').onclick = async () => {
+    if (listening) return;
+    try {
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        const p = await DeviceOrientationEvent.requestPermission();
+        if (p !== 'granted') { toast('لازم تسمح بالوصول للحساسات'); return; }
+      }
+      window.addEventListener('deviceorientationabsolute', onOrient, true);
+      window.addEventListener('deviceorientation', onOrient, true);
+      listening = true;
+      toast('البوصلة شغالة — حرّك الموبايل');
+    } catch (e) {
+      toast('مش قادر أشغّل البوصلة على الجهاز ده');
+    }
+  };
+}
 
 /* ---------------- الورد اليومي / الختمة ---------------- */
 const TOTAL_PAGES = 604;
